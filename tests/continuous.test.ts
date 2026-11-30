@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {continuousCollection,validateContinuous,type ContinuousConfig} from '../packages/scout/continuous.ts'
 import type {BatchConfig} from '../packages/scout/general-batch.ts'
+import {renderCollectionSummary} from '../scripts/collection-summary.ts'
 
 const batch:BatchConfig={kinds:['politician','expense','proposal','vote','ballot'],year:2026,years:[2026,2025,2023,2024],maxTasks:100,maxSeconds:600,maxRequests:100,maxBytes:1024,databaseLimitBytes:1_000_000,maxPending:1000}
 const config:ContinuousConfig={batch,syncBatch:{...batch,maxTasks:10,maxSeconds:180,maxRequests:12},maxBatches:4,maxTasks:400,maxRequests:400,maxSeconds:2400,intervalSeconds:0,maxBackoffSeconds:30}
@@ -34,4 +35,9 @@ test('interrupção encerra antes do próximo lote',async()=>{
 test('orçamentos globais rejeitam parâmetros com mensagem objetiva',()=>{
  assert.throws(()=>validateContinuous({...config,maxBatches:Number.NaN}),/--max-batches.*NaN/)
  assert.throws(()=>validateContinuous({...config,maxSeconds:21601}),/--global-max-seconds/)
+})
+
+test('resumo não tenta interpretar JSON vazio e renderiza resultado válido',()=>{
+ assert.throws(()=>renderCollectionSummary(''),/Resumo estruturado vazio/)
+ assert.match(renderCollectionSummary(JSON.stringify({mode:'BACKFILL',status:'budget',batches:2,temporalCoverage:[]})),/Lotes consecutivos: 2/)
 })

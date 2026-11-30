@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises'
 
 const collection=await readFile(new URL('../.github/workflows/collection.yml',import.meta.url),'utf8')
 const enrichment=await readFile(new URL('../.github/workflows/scout.yml',import.meta.url),'utf8')
+const summary=await readFile(new URL('../scripts/collection-summary.ts',import.meta.url),'utf8')
 
 test('agendamento geral preserva execução manual e gate operacional',()=>{
  assert.match(collection,/workflow_dispatch:/)
@@ -27,7 +28,8 @@ test('consumidores usam lock de workflow comum e horários não coincidentes',()
 })
 
 test('workflow publica métricas sem criar serviço ou dependência',()=>{
- for(const metric of ['newRecords','updatedRecords','evidenceDocuments','permanentFailures','temporalCoverage'])assert.match(collection,new RegExp(metric))
+ for(const metric of ['newRecords','updatedRecords','evidenceDocuments','permanentFailures','temporalCoverage'])assert.match(summary,new RegExp(metric))
  assert.match(collection,/\[ -n "\$result" \]/)
+ assert.match(collection,/scripts\/collection-summary\.ts/)
  assert.match(collection,/GITHUB_STEP_SUMMARY/)
 })

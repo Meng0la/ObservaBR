@@ -52,11 +52,7 @@ jobs:
           status=${PIPESTATUS[0]}
           set -e
           result=$(sed -n 's/^OBSERVABR_SUMMARY=//p' "$log_file" | tail -n 1)
-          if [ -n "$result" ] && node -e '
-            const r=JSON.parse(process.argv[1]);
-            const temporalCoverage=(r.temporalCoverage||[]).map(x=>`${x.kind}: ${x.from||"sem data"} → ${x.to||"sem data"} (${x.records})`).join('; ')||"sem alteração";
-            process.stdout.write(`## Coleta geral autônoma\n\n- Modo final: ${r.mode||"indisponível"}\n- Estado: ${r.status}\n- Lotes consecutivos: ${r.batches||0}\n- Tarefas: ${r.tasks||0}\n- Requisições oficiais: ${r.requests||0}\n- Registros observados: ${r.records||0}\n- Novos: ${r.newRecords||0}\n- Atualizados: ${r.updatedRecords||0}\n- Evidências: ${r.evidenceDocuments||0}\n- Falhas: ${r.failures||0}\n- Falhas permanentes: ${r.permanentFailures||0}\n- Cobertura temporal: ${temporalCoverage}\n- Duração: ${r.durationMs||0} ms\n`);
-          ' "$result" >> "$GITHUB_STEP_SUMMARY"; then
+          if [ -n "$result" ] && OBSERVABR_SUMMARY_JSON="$result" node scripts/collection-summary.ts >> "$GITHUB_STEP_SUMMARY"; then
             :
           else
             echo '## Coleta geral autônoma' >> "$GITHUB_STEP_SUMMARY"
