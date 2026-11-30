@@ -112,3 +112,6 @@ Após autorização específica, `20261127155134_fix_keep_cycle_identity_encodin
 Foi identificada localmente a sobreposição do hardening pela migration posterior de encoding em uma instalação vazia. Sem modificar arquivos aplicados, `20261130104943_secure_keep_cycle_identity_utf8.sql` fixa como estado final o corpo endurecido e as mensagens UTF-8 de `keep_cycle_identity()`.
 
 `tests/migration-order.test.ts` validou exclusivamente os dois caminhos autorizados em bancos PostgreSQL descartáveis: todas as migrations na ordem cronológica; e estado de produção atual com o hardening pendente, seguido pelo hardening e pela nova correção. Os catálogos finais foram idênticos e os invariantes de segurança passaram. Resultado: 1 teste aprovado, zero falhas; typecheck aprovado. Não houve consulta ou escrita remota, `db push`, merge ou deploy.
+# Automação contínua do Scout — 30/11/2026
+
+Baseline de produção antes da sessão autônoma: 4.131 registros, 93 evidências, 2.508 revisões e fila com 3.195 queued, uma failed, 22 done e nenhuma tarefa terminal. A validação operacional desta mudança exige uma única execução do workflow da branch que produza pelo menos dois eventos `batch` consecutivos e métricas posteriores consultadas diretamente no PostgreSQL. Não há alteração de schema.

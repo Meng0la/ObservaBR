@@ -1,4 +1,9 @@
 # Continuidade — ObservaBR
+## Scout autônomo — implementação em branch (30/11/2026)
+Branch `scout-autonomous-continuity`: controlador BACKFILL/SYNC em implementação. O BACKFILL encadeia lotes de até 100 tarefas, 100 requisições e 600 segundos sob orçamento global; quando não restam tarefas históricas, a mesma sessão executa um lote SYNC reduzido e encerra. O workflow preserva cron, execução manual, `OBSERVABR_COLLECTION_ENABLED`, grupo de concorrência e advisory lock. Cancelar a execução corrente e definir a variável como `false` interrompe a continuidade e novos disparos.
+
+Baseline remoto anterior à demonstração: 4.131 registros, 93 documentos de evidência, 2.508 revisões, 3.195 tarefas queued, uma failed, 22 done e zero dead/quarantined; banco 26.588.851 bytes. Registros: 514 representantes, 663 despesas, 365 proposições, 2.185 votações e 404 votos nominais. Nenhuma migration ou serviço novo. Próximo checkpoint: validar, enviar PR em rascunho e executar uma única sessão controlada de dois ou mais lotes na branch, comparando métricas reais.
+
 ## Entenda o Brasil — 30/11/2026
 
 Módulo estático de educação cívica implementado na branch `entenda-o-brasil`, carregado sob demanda em `#entenda`. Inclui entrada editorial, três poderes, federação, sete cargos com páginas próprias, comparador, fluxo de criação de lei federal, dicionário pesquisável e questionário “De quem eu devo cobrar?”. Conteúdo apartidário com referências oficiais da Constituição, Câmara, Senado e TSE. Nenhuma API, tabela, migration, dependência ou serviço novo.
