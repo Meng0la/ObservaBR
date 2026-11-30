@@ -34,3 +34,9 @@ O backup cifrado `observabr-production-20261127.obr` e seu manifesto foram prese
 ## Estado de publicação
 
 O reparo não autoriza merge ou deploy. O workflow operacional temporário foi removido da branch. A coleta geral continua exclusivamente manual.
+
+## Adendo: convergência com o hardening
+
+A ordem cronológica revelou que `20261127155134_fix_keep_cycle_identity_encoding.sql`, embora correta para o estado remoto no momento do reparo, substituiria o corpo de `keep_cycle_identity()` endurecido pela migration anterior. A correção foi feita sem alterar o histórico: `20261130104943_secure_keep_cycle_identity_utf8.sql` redefine ao final a função com o corpo integral do hardening e mensagens UTF-8 válidas.
+
+Dois bancos locais descartáveis comprovaram convergência: instalação cronológica completa e atualização desde o estado atual de produção, no qual o hardening permanece pendente. Ambos apresentaram a mesma definição segura e os mesmos metadados. Este adendo não altera o reparo remoto já realizado; nenhuma operação remota foi executada nesta correção.
