@@ -27,12 +27,17 @@ export function validateBatch(c:BatchConfig){
 }
 export async function generalBatch(db:pg.PoolClient,c:BatchConfig,fetcher:Fetcher=readCollectionPage,shouldStop=()=>false){
  validateBatch(c)
+ const startedAt=Date.now()
  const deadline=Date.now()+c.maxSeconds*1000
- const summary={runId:'',tasks:0,pages:0,records:0,failures:0,bytes:0,requests:0,status:'complete'}
+ const summary={runId:'',tasks:0,pages:0,records:0,newRecords:0,updatedRecords:0,evidenceDocuments:0,failures:0,permanentFailures:0,bytes:0,requests:0,durationMs:0,status:'complete',temporalCoverage:[] as {kind:string;from:string|null;to:string|null;records:number}[]}
  const lock=await db.query('select pg_try_advisory_lock(6211501) as acquired')
  if(!lock.rows[0].acquired)throw Error('Outro Scout está consumindo a fila')
  configureCollectionBudget({deadline,maxRequests:c.maxRequests,maxBytes:c.maxBytes})
  try {
+  const baseline=(await db.query(`select
+   (select count(*)::int from records) records,
+   (select count(*)::int from data_revisions) revisions,
+   (select count(*)::int from source_documents) documents`)).rows[0]
   // Acquiring the common session lock proves that no other supported consumer is alive.
   await db.query("update collection_jobs set status='queued',error='Execução interrompida; checkpoint preservado' where status='running'")
   await db.query("update collection_runs set status='interrupted',finished_at=now() where status='running'")
@@ -130,6 +135,20 @@ export async function generalBatch(db:pg.PoolClient,c:BatchConfig,fetcher:Fetche
   else if(Date.now()>=deadline)summary.status='budget'
   else if(summary.tasks===c.maxTasks&&summary.status==='complete')summary.status='task_limit'
   Object.assign(summary,collectionUsage())
+  const years=(c.years??[c.year]).map(String)
+  const metrics=(await db.query(`select
+   (select count(*)::int from records) records,
+   (select count(*)::int from data_revisions) revisions,
+   (select count(*)::int from source_documents) documents,
+   (select count(*)::int from collection_jobs where kind=any($1::text[]) and task->>'year'=any($2::text[]) and status in ('dead','quarantined')) permanent_failures`,[c.kinds,years])).rows[0]
+  summary.newRecords=Math.max(0,metrics.records-baseline.records)
+  summary.updatedRecords=Math.max(0,metrics.revisions-baseline.revisions)
+  summary.evidenceDocuments=Math.max(0,metrics.documents-baseline.documents)
+  summary.permanentFailures=metrics.permanent_failures
+  summary.temporalCoverage=(await db.query(`select kind,min(date)::text as "from",max(date)::text as "to",count(*)::int records
+   from records where kind=any($1::text[]) and date is not null and extract(year from date)::int=any($2::int[])
+   group by kind order by kind`,[c.kinds,years.map(Number)])).rows
+  summary.durationMs=Date.now()-startedAt
   await db.query('update collection_runs set finished_at=now(),tasks=$2,pages=$3,records=$4,failures=$5,bytes=$6,requests=$7,status=$8 where id=$1',
    [summary.runId,summary.tasks,summary.pages,summary.records,summary.failures,summary.bytes,summary.requests,summary.status])
   return summary

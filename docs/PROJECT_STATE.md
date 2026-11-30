@@ -1,4 +1,10 @@
 # Continuidade — ObservaBR
+## Automação da coleta geral — 30/11/2026
+
+Branch `collection-automation` criada a partir da main após o PR nº 1. `collection.yml` passa a propor schedule nos minutos 0/15/30/45, preserva execução manual e só executa agendamentos quando `OBSERVABR_COLLECTION_ENABLED=true`. O valor operacional inicial é `false`; merge não autoriza ativação. Lote automático: todas as categorias, anos 2026→2025→2023→2024, dez tarefas, doze requisições e 180 segundos. O grupo `scout-production`, o advisory lock, checkpoints, backoff, dead/quarantine, idempotência e limites de banco/fila permanecem.
+
+O resultado do lote agora expõe novos, atualizados, evidências, falhas permanentes, duração e cobertura temporal, além das métricas persistidas existentes. Procedimento de interrupção, cotas gratuitas, riscos e rollback estão em `COLLECTION_AUTOMATION.md`. Nenhuma tabela, migration, dependência, serviço, deploy ou coleta foi criada/ativada nesta etapa. Próximo checkpoint: CI e revisão do PR nº 2; ativação exige autorização operacional posterior.
+
 ## Remediação AppSec do PR nº 1 — 27/11/2026
 SR-01, SR-02, SR-03, SR-04, SR-05 e SR-08 corrigidos de forma delimitada: reader mínimo, evidências append-only e ciclos protegidos, cobertura com controles de consumo, TLS remoto fail-closed, cadeia de suprimentos imutável e ambiente mínimo do dump. Migration nova `20261127123000_security_hardening.sql` aplicada somente em `observabr_test` e banco descartável. SR-06 e SR-07 permanecem baixos e não bloqueantes, documentados para a próxima etapa.
 
