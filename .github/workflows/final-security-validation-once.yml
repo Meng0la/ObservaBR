@@ -1,0 +1,99 @@
+name: Validacao final de backup e migrations
+
+on:
+  push:
+    branches: [ops/security-final-validation]
+    paths:
+      - .github/workflows/final-security-validation-once.yml
+      - .github/scripts/final-security-validation.mjs
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      PG_IMAGE: postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
+      PGSSLROOTCERT: ${{ github.workspace }}/infrastructure/certs/supabase-prod-ca-2021.crt
+      BACKUP_ENCRYPTED: observabr-production-current.obr
+      BACKUP_MANIFEST: observabr-production-current.json
+      BACKUP_KEY_HEX: ${{ secrets.OBSERVABR_BACKUP_KEY_HEX }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24.22.3
+      - name: Confirmar secrets e CA sem revelar valores
+        env:
+          DATABASE_URL: ${{ secrets.OBSERVABR_SCOUT_DATABASE_URL }}
+        run: |
+          test -n "$DATABASE_URL"
+          test -n "$BACKUP_KEY_HEX"
+          test -s "$PGSSLROOTCERT"
+          test "$(node -e 'console.log(new URL(process.env.DATABASE_URL).searchParams.get("sslmode"))')" = verify-full
+      - name: Preparar ferramentas fixadas
+        run: |
+          install -d -m 700 "$HOME/.postgresql"
+          install -m 600 "$PGSSLROOTCERT" "$HOME/.postgresql/root.crt"
+          docker pull "$PG_IMAGE"
+      - name: Capturar baseline e dump somente leitura
+        env:
+          DATABASE_URL: ${{ secrets.OBSERVABR_SCOUT_DATABASE_URL }}
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work -v "$HOME/.postgresql/root.crt:/root/.postgresql/root.crt:ro" -e DATABASE_URL "$PG_IMAGE" \
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -f .github/scripts/production-validation.sql > production-validation.json
+          docker run --rm -v "$PWD:/work" -w /work -v "$HOME/.postgresql/root.crt:/root/.postgresql/root.crt:ro" -e DATABASE_URL "$PG_IMAGE" \
+            pg_dump "$DATABASE_URL" --format=custom --schema=observabr --enable-row-security --no-owner --lock-wait-timeout=15s --file=/work/production.dump
+      - name: Cifrar e autenticar antes de qualquer upload
+        env:
+          BACKUP_PLAIN: production.dump
+          BACKUP_VERIFY: verification.dump
+        run: node .github/scripts/final-security-validation.mjs encrypt
+      - name: Restaurar o próprio arquivo cifrado em PostgreSQL isolado
+        env:
+          BACKUP_PLAIN: restore.dump
+        run: |
+          node .github/scripts/final-security-validation.mjs decrypt
+          docker run -d --name observabr-restore -e POSTGRES_PASSWORD=isolated-only -p 127.0.0.1:55432:5432 "$PG_IMAGE"
+          for attempt in $(seq 1 30); do docker exec observabr-restore pg_isready -U postgres && break; sleep 1; done
+          docker exec observabr-restore psql -U postgres -v ON_ERROR_STOP=1 -c "create role observabr_reader nologin; create role observabr_writer nologin; create role observabr_backup nologin; create schema extensions; create extension pg_trgm with schema extensions; create extension unaccent with schema extensions;"
+          docker run --rm --network host -v "$PWD:/work:ro" "$PG_IMAGE" pg_restore --exit-on-error --no-owner --dbname=postgresql://postgres:isolated-only@127.0.0.1:55432/postgres /work/restore.dump
+          docker run --rm --network host -v "$PWD:/work:ro" "$PG_IMAGE" psql postgresql://postgres:isolated-only@127.0.0.1:55432/postgres -v ON_ERROR_STOP=1 -At -f /work/.github/scripts/production-validation.sql > restored-validation.json
+          cmp production-validation.json restored-validation.json
+          docker run --rm --network host -v "$PWD:/work:ro" "$PG_IMAGE" psql postgresql://postgres:isolated-only@127.0.0.1:55432/postgres -v ON_ERROR_STOP=1 -f /work/.github/scripts/isolated-alias-validation.sql
+          rm -f restore.dump
+      - name: Dry-run completo sem aplicar migrations
+        env:
+          DATABASE_URL: ${{ secrets.OBSERVABR_SCOUT_DATABASE_URL }}
+        run: |
+          set -o pipefail
+          npx --yes supabase@3.4.0 migration list --remote="$DATABASE_URL" --output pretty --workdir . > migrations-before.txt
+          npx --yes supabase@3.4.0 db push --dry-run --include-all --skip-vault --remote="$DATABASE_URL" --yes --workdir . 2>&1 | tee dry-run.txt
+          npx --yes supabase@3.4.0 migration list --remote="$DATABASE_URL" --output pretty --workdir . > migrations-after.txt
+          cmp migrations-before.txt migrations-after.txt
+      - name: Consolidar prova sanitizada
+        env:
+          PRODUCTION_VALIDATION: production-validation.json
+          RESTORED_VALIDATION: restored-validation.json
+          DRY_RUN_OUTPUT: dry-run.txt
+          VALIDATION_REPORT: final-security-validation.json
+        run: node .github/scripts/final-security-validation.mjs finalize
+      - name: Publicar somente backup cifrado e prova sanitizada
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: observabr-production-current-encrypted
+          path: |
+            observabr-production-current.obr
+            observabr-production-current.json
+            final-security-validation.json
+            dry-run.txt
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+      - name: Eliminar texto claro e banco isolado
+        if: always()
+        run: |
+          rm -f production.dump restore.dump verification.dump production-validation.json restored-validation.json migrations-before.txt migrations-after.txt
+          docker rm -f observabr-restore >/dev/null 2>&1 || true
