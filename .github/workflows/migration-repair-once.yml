@@ -31,9 +31,6 @@ jobs:
         run: |
           test -n "$DATABASE_URL"
           npx --yes supabase@3.4.0 migration repair \
-            20261127152654 20261127152727 20261127152747 \
-            --status reverted --remote="$DATABASE_URL" --yes --workdir .
-          npx --yes supabase@3.4.0 migration repair \
             20261126160503 20261126171500 20261127110000 20261127155134 \
             --status applied --remote="$DATABASE_URL" --yes --workdir .
       - name: Listar historico reconciliado
