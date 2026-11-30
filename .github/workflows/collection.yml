@@ -26,6 +26,11 @@ on:
       max_seconds:
         description: Orçamento de duração em segundos
         default: '120'
+      max_requests:
+        description: Máximo de requisições oficiais por execução
+        default: '12'
+  schedule:
+    - cron: '0,15,30,45 * * * *'
 permissions:
   contents: read
 concurrency:
@@ -33,6 +38,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   collect:
+    if: github.event_name == 'workflow_dispatch' || vars.OBSERVABR_COLLECTION_ENABLED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -43,18 +49,38 @@ jobs:
           cache: npm
       - run: npm ci --omit=dev --no-audit --no-fund
       - name: Consumir somente o lote autorizado
-        run: >-
-          timeout --signal=TERM --kill-after=30s 660s node scripts/collect-batch.ts
-          "--kind=$COLLECTION_KIND" "--year=$COLLECTION_YEAR" "--month=$COLLECTION_MONTH"
-          "--owner=$COLLECTION_OWNER" "--max-tasks=$MAX_TASKS" "--max-seconds=$MAX_SECONDS"
-          "--years=$COLLECTION_YEARS"
+        shell: bash
+        run: |
+          set -uo pipefail
+          if [ -z "$DATABASE_URL" ]; then
+            echo 'Configure o secret OBSERVABR_SCOUT_DATABASE_URL antes de ativar a operação.'
+            exit 1
+          fi
+          set +e
+          output=$(timeout --signal=TERM --kill-after=30s 240s node scripts/collect-batch.ts \
+            "--kind=$COLLECTION_KIND" "--year=$COLLECTION_YEAR" "--month=$COLLECTION_MONTH" \
+            "--owner=$COLLECTION_OWNER" "--max-tasks=$MAX_TASKS" "--max-seconds=$MAX_SECONDS" \
+            "--max-requests=$MAX_REQUESTS" "--years=$COLLECTION_YEARS")
+          status=$?
+          set -e
+          printf '%s\n' "$output"
+          result=$(printf '%s\n' "$output" | tail -n 1)
+          if ! node -e '
+            const r=JSON.parse(process.argv[1]);
+            const coverage=(r.temporalCoverage||[]).map(x=>`- ${x.kind}: ${x.from||"sem data"} → ${x.to||"sem data"} (${x.records} registros)`).join("\n")||"- Sem alteração temporal";
+            process.stdout.write(`## Coleta geral\n\n- Estado: ${r.status}\n- Tarefas: ${r.tasks}\n- Requisições oficiais: ${r.requests}\n- Registros observados: ${r.records}\n- Novos: ${r.newRecords}\n- Atualizados: ${r.updatedRecords}\n- Evidências: ${r.evidenceDocuments}\n- Falhas no lote: ${r.failures}\n- Falhas permanentes acumuladas: ${r.permanentFailures}\n\n### Cobertura temporal\n\n${coverage}\n`);
+          ' "$result" >> "$GITHUB_STEP_SUMMARY"; then
+            echo 'Resumo estruturado indisponível; consulte o log do processo.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$status"
         env:
           DATABASE_URL: ${{ secrets.OBSERVABR_SCOUT_DATABASE_URL }}
           NODE_EXTRA_CA_CERTS: ${{ github.workspace }}/infrastructure/certs/supabase-prod-ca-2021.crt
-          COLLECTION_KIND: ${{ inputs.kind }}
-          COLLECTION_YEAR: ${{ inputs.year }}
-          COLLECTION_YEARS: ${{ inputs.years }}
+          COLLECTION_KIND: ${{ github.event_name == 'schedule' && 'all' || inputs.kind }}
+          COLLECTION_YEAR: ${{ github.event_name == 'schedule' && '2026' || inputs.year }}
+          COLLECTION_YEARS: ${{ github.event_name == 'schedule' && '2026,2025,2023,2024' || inputs.years }}
           COLLECTION_MONTH: ${{ inputs.month }}
           COLLECTION_OWNER: ${{ inputs.owner }}
-          MAX_TASKS: ${{ inputs.max_tasks }}
-          MAX_SECONDS: ${{ inputs.max_seconds }}
+          MAX_TASKS: ${{ github.event_name == 'schedule' && '10' || inputs.max_tasks }}
+          MAX_SECONDS: ${{ github.event_name == 'schedule' && '180' || inputs.max_seconds }}
+          MAX_REQUESTS: ${{ github.event_name == 'schedule' && '12' || inputs.max_requests }}

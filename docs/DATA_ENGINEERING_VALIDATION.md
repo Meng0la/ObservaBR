@@ -1,5 +1,9 @@
 # Engenharia de dados — validação em andamento
 
+## Automação proposta — 30/11/2026
+
+O workflow geral recebeu contrato testável para quatro disparos por hora, gate desativado por padrão, anos 2026/2025/2023/2024, dez tarefas, doze requisições e 180 segundos. O horário foi separado do Scout complementar e ambos conservam `scout-production`; o lock PostgreSQL permanece a defesa final. O resumo operacional foi ampliado sem schema novo para separar inserções, atualizações, evidências, falhas permanentes e cobertura temporal. Testes direcionados validam schedule, limites, gate, concorrência e não repetição de dead-letter. Nenhuma execução remota ou ativação faz parte desta mudança.
+
 ## P2 — refresh após a primeira página (27/11/2026)
 O modo agora é persistido e imutável por ciclo, preservando a reserva de sincronização em todas as páginas, falhas e reinicializações. A auditoria das transições relacionadas e o plano de rollback estão em REFRESH_CYCLE_AUDIT.md. Migration nova exclusivamente local; nenhum merge/deploy ou alteração de dados de produção. A sincronização de collection_requests do P2 anterior permanece coberta pelos testes.
 
