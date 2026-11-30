@@ -75,14 +75,13 @@ jobs:
           cmp production-validation.json restored-validation.json
           docker run --rm --network host -v "$PWD:/work:ro" "$PG_IMAGE" psql postgresql://postgres:isolated-only@127.0.0.1:55432/postgres -v ON_ERROR_STOP=1 -f /work/.github/scripts/isolated-alias-validation.sql
           rm -rf restore-package
-      - name: Dry-run completo sem aplicar migrations
-        env:
-          DATABASE_URL: ${{ secrets.OBSERVABR_SCOUT_DATABASE_URL }}
+      - name: Dry-run completo no restore com histórico remoto espelhado
         run: |
           set -o pipefail
-          npx --yes supabase@3.4.0 migration list --remote="$DATABASE_URL" --output pretty --workdir . > migrations-before.txt
-          npx --yes supabase@3.4.0 db push --dry-run --include-all --skip-vault --remote="$DATABASE_URL" --yes --workdir . 2>&1 | tee dry-run.txt
-          npx --yes supabase@3.4.0 migration list --remote="$DATABASE_URL" --output pretty --workdir . > migrations-after.txt
+          docker exec -i observabr-restore psql -U postgres -v ON_ERROR_STOP=1 < .github/scripts/isolated-migration-history.sql
+          docker exec observabr-restore psql -U postgres -At -c "select version from supabase_migrations.schema_migrations order by version" > migrations-before.txt
+          npx --yes supabase@3.4.0 db push --dry-run --include-all --skip-vault --remote="postgresql://postgres:isolated-only@127.0.0.1:55432/postgres" --yes --workdir . 2>&1 | tee dry-run.txt
+          docker exec observabr-restore psql -U postgres -At -c "select version from supabase_migrations.schema_migrations order by version" > migrations-after.txt
           cmp migrations-before.txt migrations-after.txt
       - name: Consolidar prova sanitizada
         env:

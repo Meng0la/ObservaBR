@@ -44,7 +44,7 @@ if(mode==='encrypt'){
  manifest.restoreTest='isolated-postgresql-restored-and-compared'
  manifest.validation={counts:restored.counts,invalidEvidenceHashes:restored.invalidEvidenceHashes,rlsEnabled:restored.rlsEnabled,tables:restored.tables,policies:restored.policies,functions:restored.functions,aliases:restored.aliases}
  await writeFile(manifestPath,JSON.stringify(manifest,null,2),{mode:0o600})
- const report={createdAt:new Date().toISOString(),backup:{encrypted:true,algorithm:manifest.algorithm,encryptedSha256:manifest.encryptedSha256,plainSha256:manifest.plainSha256,restoreTest:manifest.restoreTest},validation:manifest.validation,dryRun:{applied:false,includeAll:true,pending},productionUnchanged:true}
+ const report={createdAt:new Date().toISOString(),backup:{encrypted:true,algorithm:manifest.algorithm,encryptedSha256:manifest.encryptedSha256,plainSha256:manifest.plainSha256,restoreTest:manifest.restoreTest},validation:manifest.validation,dryRun:{applied:false,includeAll:true,target:'isolated-restoration-with-production-history',pending},productionUnchanged:true}
  await writeFile(required('VALIDATION_REPORT'),JSON.stringify(report,null,2),{flag:'wx',mode:0o600})
  console.log(JSON.stringify({restoration:true,pending,productionUnchanged:true}))
 }else throw Error('Modo inválido')
