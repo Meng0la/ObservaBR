@@ -17,13 +17,14 @@ async function syncRequests(db:pg.PoolClient,key:string){
 export function retryDelay(attempt:number,random= Math.random){return Math.min(24*3600_000,30_000*2**Math.min(attempt,12)*(.75+random()*.5))}
 export function validateBatch(c:BatchConfig){
  const kinds=['politician','expense','proposal','vote','ballot']
- if(!c.kinds.length||c.kinds.some(k=>!kinds.includes(k))||new Set(c.kinds).size!==c.kinds.length)throw Error('Tipos de coleta inválidos')
- if(!Number.isInteger(c.year)||c.year<2008||c.year>new Date().getUTCFullYear())throw Error('Ano inválido')
- if(c.years&&(!c.years.length||c.years.length>100||new Set(c.years).size!==c.years.length||c.years.some(y=>!Number.isInteger(y)||y<2008||y>new Date().getUTCFullYear())))throw Error('Anos inválidos')
- if(c.month!=null&&(!Number.isInteger(c.month)||c.month<1||c.month>12))throw Error('Mês inválido')
- if(c.owner!=null&&!(c.kinds.length===1&&c.kinds[0]==='ballot'?/^\d{1,14}-\d{1,10}$/:/^[1-9]\d{0,13}$/).test(c.owner))throw Error('Identificador inválido')
- for(const [value,min,max] of [[c.maxTasks,1,100],[c.maxSeconds,1,600],[c.maxRequests,1,300],[c.maxBytes,1024,64*1024*1024],[c.databaseLimitBytes,1024*1024,1e12],[c.maxPending,1,100000]])
-  if(!Number.isSafeInteger(value)||value<min||value>max)throw Error('Orçamento inválido')
+ if(!c.kinds.length||c.kinds.some(k=>!kinds.includes(k))||new Set(c.kinds).size!==c.kinds.length)throw Error(`Parâmetro --kind inválido: ${c.kinds.join(',')||'(vazio)'}`)
+ const current=new Date().getUTCFullYear()
+ if(!Number.isInteger(c.year)||c.year<2008||c.year>current)throw Error(`Parâmetro --year deve ser um inteiro entre 2008 e ${current}; recebido: ${String(c.year)}`)
+ if(c.years&&(!c.years.length||c.years.length>100||new Set(c.years).size!==c.years.length||c.years.some(y=>!Number.isInteger(y)||y<2008||y>current)))throw Error(`Parâmetro --years inválido: ${c.years.join(',')||'(vazio)'}`)
+ if(c.month!=null&&(!Number.isInteger(c.month)||c.month<1||c.month>12))throw Error(`Parâmetro --month deve ser um inteiro entre 1 e 12; recebido: ${String(c.month)}`)
+ if(c.owner!=null&&!(c.kinds.length===1&&c.kinds[0]==='ballot'?/^\d{1,14}-\d{1,10}$/:/^[1-9]\d{0,13}$/).test(c.owner))throw Error(`Parâmetro --owner incompatível com --kind=${c.kinds.join(',')}; recebido: ${c.owner}`)
+ const budgets:[string,number,number,number][]=[['max-tasks',c.maxTasks,1,100],['max-seconds',c.maxSeconds,1,600],['max-requests',c.maxRequests,1,300],['max-bytes',c.maxBytes,1024,64*1024*1024],['DATABASE_LIMIT_BYTES',c.databaseLimitBytes,1024*1024,1e12],['SCOUT_MAX_PENDING',c.maxPending,1,100000]]
+ for(const [name,value,min,max] of budgets)if(!Number.isSafeInteger(value)||value<min||value>max)throw Error(`Parâmetro --${name} deve ser um inteiro entre ${min} e ${max}; recebido: ${String(value)}`)
 }
 export async function generalBatch(db:pg.PoolClient,c:BatchConfig,fetcher:Fetcher=readCollectionPage,shouldStop=()=>false){
  validateBatch(c)

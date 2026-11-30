@@ -1,34 +1,19 @@
-name: Coleta geral controlada
+name: Coleta geral autônoma
 on:
   workflow_dispatch:
     inputs:
-      kind:
-        description: Tipo de coleta
-        type: choice
-        options: [politician, expense, proposal, vote, ballot, all]
-        default: politician
-      year:
-        description: Ano de referência
-        default: '2026'
-        required: true
-      years:
-        description: Anos em ordem de prioridade (opcional, substitui ano único)
-        default: ''
-      month:
-        description: Mês das tarefas de votação (opcional)
-        default: ''
-      owner:
-        description: Identificador institucional do proprietário (opcional)
-        default: ''
-      max_tasks:
-        description: Máximo de páginas/tarefas por execução
-        default: '1'
-      max_seconds:
-        description: Orçamento de duração em segundos
-        default: '120'
-      max_requests:
-        description: Máximo de requisições oficiais por execução
-        default: '12'
+      max_batches:
+        description: Máximo de lotes encadeados nesta sessão
+        default: '4'
+      global_max_tasks:
+        description: Orçamento global de tarefas
+        default: '400'
+      global_max_requests:
+        description: Orçamento global de requisições oficiais
+        default: '400'
+      global_max_seconds:
+        description: Orçamento global em segundos
+        default: '2400'
   schedule:
     - cron: '0,15,30,45 * * * *'
 permissions:
@@ -40,7 +25,7 @@ jobs:
   collect:
     if: github.event_name == 'workflow_dispatch' || vars.OBSERVABR_COLLECTION_ENABLED == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -48,7 +33,7 @@ jobs:
           node-version: 24.22.3
           cache: npm
       - run: npm ci --omit=dev --no-audit --no-fund
-      - name: Consumir somente o lote autorizado
+      - name: Executar BACKFILL contínuo ou SYNC periódico
         shell: bash
         run: |
           set -uo pipefail
@@ -56,31 +41,29 @@ jobs:
             echo 'Configure o secret OBSERVABR_SCOUT_DATABASE_URL antes de ativar a operação.'
             exit 1
           fi
+          log_file=$(mktemp)
           set +e
-          output=$(timeout --signal=TERM --kill-after=30s 240s node scripts/collect-batch.ts \
-            "--kind=$COLLECTION_KIND" "--year=$COLLECTION_YEAR" "--month=$COLLECTION_MONTH" \
-            "--owner=$COLLECTION_OWNER" "--max-tasks=$MAX_TASKS" "--max-seconds=$MAX_SECONDS" \
-            "--max-requests=$MAX_REQUESTS" "--years=$COLLECTION_YEARS")
-          status=$?
+          timeout --signal=TERM --kill-after=30s 2580s node scripts/collect-continuously.ts \
+            --kind=all --year=2026 --years=2026,2025,2023,2024 \
+            --max-tasks=100 --max-requests=100 --max-seconds=600 \
+            "--max-batches=$MAX_BATCHES" "--global-max-tasks=$GLOBAL_MAX_TASKS" \
+            "--global-max-requests=$GLOBAL_MAX_REQUESTS" "--global-max-seconds=$GLOBAL_MAX_SECONDS" \
+            --interval-seconds=15 --max-backoff-seconds=300 | tee "$log_file"
+          status=${PIPESTATUS[0]}
           set -e
-          printf '%s\n' "$output"
-          result=$(printf '%s\n' "$output" | tail -n 1)
-          if ! node -e '
-            const r=JSON.parse(process.argv[1]);
-            const coverage=(r.temporalCoverage||[]).map(x=>`- ${x.kind}: ${x.from||"sem data"} → ${x.to||"sem data"} (${x.records} registros)`).join("\n")||"- Sem alteração temporal";
-            process.stdout.write(`## Coleta geral\n\n- Estado: ${r.status}\n- Tarefas: ${r.tasks}\n- Requisições oficiais: ${r.requests}\n- Registros observados: ${r.records}\n- Novos: ${r.newRecords}\n- Atualizados: ${r.updatedRecords}\n- Evidências: ${r.evidenceDocuments}\n- Falhas no lote: ${r.failures}\n- Falhas permanentes acumuladas: ${r.permanentFailures}\n\n### Cobertura temporal\n\n${coverage}\n`);
-          ' "$result" >> "$GITHUB_STEP_SUMMARY"; then
-            echo 'Resumo estruturado indisponível; consulte o log do processo.' >> "$GITHUB_STEP_SUMMARY"
+          result=$(sed -n 's/^OBSERVABR_SUMMARY=//p' "$log_file" | tail -n 1)
+          if [ -n "$result" ] && OBSERVABR_SUMMARY_JSON="$result" node scripts/collection-summary.ts >> "$GITHUB_STEP_SUMMARY"; then
+            :
+          else
+            echo '## Coleta geral autônoma' >> "$GITHUB_STEP_SUMMARY"
+            echo 'Resumo estruturado indisponível; o processo terminou sem JSON válido. Consulte o log primário.' >> "$GITHUB_STEP_SUMMARY"
           fi
+          rm -f "$log_file"
           exit "$status"
         env:
           DATABASE_URL: ${{ secrets.OBSERVABR_SCOUT_DATABASE_URL }}
           NODE_EXTRA_CA_CERTS: ${{ github.workspace }}/infrastructure/certs/supabase-prod-ca-2021.crt
-          COLLECTION_KIND: ${{ github.event_name == 'schedule' && 'all' || inputs.kind }}
-          COLLECTION_YEAR: ${{ github.event_name == 'schedule' && '2026' || inputs.year }}
-          COLLECTION_YEARS: ${{ github.event_name == 'schedule' && '2026,2025,2023,2024' || inputs.years }}
-          COLLECTION_MONTH: ${{ inputs.month }}
-          COLLECTION_OWNER: ${{ inputs.owner }}
-          MAX_TASKS: ${{ github.event_name == 'schedule' && '10' || inputs.max_tasks }}
-          MAX_SECONDS: ${{ github.event_name == 'schedule' && '180' || inputs.max_seconds }}
-          MAX_REQUESTS: ${{ github.event_name == 'schedule' && '12' || inputs.max_requests }}
+          MAX_BATCHES: ${{ github.event_name == 'schedule' && '4' || inputs.max_batches }}
+          GLOBAL_MAX_TASKS: ${{ github.event_name == 'schedule' && '400' || inputs.global_max_tasks }}
+          GLOBAL_MAX_REQUESTS: ${{ github.event_name == 'schedule' && '400' || inputs.global_max_requests }}
+          GLOBAL_MAX_SECONDS: ${{ github.event_name == 'schedule' && '2400' || inputs.global_max_seconds }}
