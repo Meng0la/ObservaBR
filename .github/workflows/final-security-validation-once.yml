@@ -67,7 +67,7 @@ jobs:
           rm -f restore.dump
           docker run -d --name observabr-restore -e POSTGRES_PASSWORD=isolated-only -p 127.0.0.1:55432:5432 "$PG_IMAGE"
           for attempt in $(seq 1 30); do docker exec observabr-restore pg_isready -U postgres && break; sleep 1; done
-          docker exec observabr-restore psql -U postgres -v ON_ERROR_STOP=1 -c "create role observabr_reader nologin; create role observabr_writer nologin; create role observabr_backup nologin; create schema extensions; create extension pg_trgm with schema extensions; create extension unaccent with schema extensions;"
+          docker exec observabr-restore psql -U postgres -v ON_ERROR_STOP=1 -c "create role observabr_reader nologin; create role observabr_writer nologin; create role observabr_backup nologin; create schema extensions; create extension pgcrypto with schema extensions; create extension pg_trgm with schema extensions; create extension unaccent with schema extensions;"
           docker run --rm --network host -v "$PWD:/work:ro" "$PG_IMAGE" pg_restore --exit-on-error --no-owner --section=pre-data --dbname=postgresql://postgres:isolated-only@127.0.0.1:55432/postgres /work/restore-package/schema.dump
           docker run --rm --network host -v "$PWD:/work:ro" -w /work/restore-package "$PG_IMAGE" psql postgresql://postgres:isolated-only@127.0.0.1:55432/postgres -v ON_ERROR_STOP=1 -f restore-data.sql
           docker run --rm --network host -v "$PWD:/work:ro" "$PG_IMAGE" pg_restore --exit-on-error --no-owner --section=post-data --dbname=postgresql://postgres:isolated-only@127.0.0.1:55432/postgres /work/restore-package/schema.dump
