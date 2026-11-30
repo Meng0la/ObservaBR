@@ -17,7 +17,7 @@ if(mode==='encrypt'){
   const metadata=await encryptBackup(plain,encrypted,key)
   await decryptBackup(encrypted,verification,key)
   if(await fileHash(verification)!==plainSha256)throw Error('Round-trip divergente')
-  const manifest={...metadata,plainSha256,encryptedSha256:await fileHash(encrypted),schema:'observabr',format:'postgres-custom',source:'production',restoreTest:'pending-isolated-postgresql'}
+  const manifest={...metadata,plainSha256,encryptedSha256:await fileHash(encrypted),schema:'observabr',format:'tar-schema-plus-csv',source:'production',restoreTest:'pending-isolated-postgresql'}
   await writeFile(manifestPath,JSON.stringify(manifest,null,2),{flag:'wx',mode:0o600})
   console.log(JSON.stringify({encrypted:true,authenticated:true,hashes:true,ciphertextBytes:metadata.ciphertextBytes}))
  }finally{
