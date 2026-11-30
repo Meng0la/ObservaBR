@@ -1,4 +1,10 @@
 # Continuidade — ObservaBR
+## Entenda o Brasil — 30/11/2026
+
+Módulo estático de educação cívica implementado na branch `entenda-o-brasil`, carregado sob demanda em `#entenda`. Inclui entrada editorial, três poderes, federação, sete cargos com páginas próprias, comparador, fluxo de criação de lei federal, dicionário pesquisável e questionário “De quem eu devo cobrar?”. Conteúdo apartidário com referências oficiais da Constituição, Câmara, Senado e TSE. Nenhuma API, tabela, migration, dependência ou serviço novo.
+
+Visual preserva tokens, temas e tipografia da Fase 02, com layouts próprios para leitura, comparação e fluxo. Três testes estruturais e o teste Chrome real passaram: nove rotas, interações, console, overflow e quatro capturas 390/1440 nos dois temas. Typecheck e build aprovados; suíte padrão com 26 aprovações, 25 integrações corretamente ignoradas sem banco configurado e zero falhas. Próximo checkpoint: commit, CI e revisão do PR nº 3; nenhum deploy ou merge automático.
+
 ## Automação da coleta geral — 30/11/2026
 
 Branch `collection-automation` criada a partir da main após o PR nº 1. `collection.yml` passa a propor schedule nos minutos 0/15/30/45, preserva execução manual e só executa agendamentos quando `OBSERVABR_COLLECTION_ENABLED=true`. O valor operacional inicial é `false`; merge não autoriza ativação. Lote automático: todas as categorias, anos 2026→2025→2023→2024, dez tarefas, doze requisições e 180 segundos. O grupo `scout-production`, o advisory lock, checkpoints, backoff, dead/quarantine, idempotência e limites de banco/fila permanecem.

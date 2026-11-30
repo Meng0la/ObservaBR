@@ -29,7 +29,7 @@ function portrait(person,profile=false) {
 const fieldNames = {uf:'UF',party:'Partido',category:'Categoria',supplier:'Fornecedor',vote:'Voto registrado',
   voteId:'Identificador da votação',year:'Ano',month:'Mês',body:'Órgão legislativo',number:'Número',type:'Tipo',gross:'Valor bruto',withheld:'Glosa',cnpj:'CNPJ',
   summary:'Ementa',object:'Objeto votado',description:'Descrição oficial',result:'Aprovação (código da fonte)',registered:'Registro do voto',deputy:'Nome parlamentar',proposalId:'Identificador da proposição'}
-const navItems=[['panorama','overview','Panorama'],['pesquisa','search','Pesquisa global'],['registros/politician','politician','Representantes'],['registros/expense','expense','Despesas'],['registros/proposal','proposal','Proposições'],['registros/vote','vote','Votações'],['fontes','sources','Fontes e cobertura']]
+const navItems=[['panorama','overview','Panorama'],['pesquisa','search','Pesquisa global'],['registros/politician','politician','Representantes'],['registros/expense','expense','Despesas'],['registros/proposal','proposal','Proposições'],['registros/vote','vote','Votações'],['entenda','globe','Entenda o Brasil'],['fontes','sources','Fontes e cobertura']]
 const nav=document.querySelector('#nav')
 nav.append(...navItems.map(([path,symbol,label])=>el('a',{href:'#'+path},icon(symbol),label)))
 const theme=document.querySelector('#theme')
@@ -293,7 +293,7 @@ async function render(){
   search.q.value=params.get('q')||''
   const current=page==='politician'?'registros/politician':page==='registro'?'registros/'+rawId:path
   for(const item of nav.children){if(item.hash==='#'+current)item.setAttribute('aria-current','page');else item.removeAttribute('aria-current')}
-  main.className=page==='panorama'?'home':page==='politician'?'profile-page':''
+  main.className=page==='panorama'?'home':page==='politician'?'profile-page':page==='entenda'?'education-page':''
   main.setAttribute('aria-busy','true')
   main.replaceChildren(empty('Carregando consulta…'))
   try{
@@ -313,6 +313,10 @@ async function render(){
       const {createExplorer}=await import('./explorer.js')
       const explorer=await createExplorer({kind:rawId,id:decodeURIComponent(rawTab),signal})
       if(!signal.aborted)main.append(explorer)
+    }
+    else if(page==='entenda'){
+      const {renderEducation}=await import('./education.js')
+      if(!signal.aborted)renderEducation({main,segments:path.split('/').slice(1),params})
     }
     else if(page==='fontes'){
       const summary=await read('/api/summary',signal)
