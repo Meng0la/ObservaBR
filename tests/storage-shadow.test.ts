@@ -15,5 +15,6 @@ test('Shadow diagnostic accepts only explicit allowlisted codes and stages',()=>
  assert.equal(parseShadowFailure('R2_SHADOW_FAILURE SECRET HTTP_ACCESS_DENIED\n'),undefined)
  assert.equal(parseShadowFailure('R2_SHADOW_FAILURE catalog_fetch HTTP_ACCESS_DENIED credential\n'),undefined)
  assert.equal(parseShadowFailure('R2_SHADOW_FAILURE catalog_fetch HTTP_ACCESS_DENIED\nR2_SHADOW_FAILURE catalog_fetch HTTP_NOT_FOUND'),undefined)
+ assert.deepEqual(parseShadowFailure('R2_SHADOW_FAILURE catalog_fetch SDK_SIGNATURE_MISMATCH\n'),{stage:'catalog_fetch',reason:'SDK_SIGNATURE_MISMATCH'})
  assert.equal(parseShadowFailure(undefined),undefined)
 })

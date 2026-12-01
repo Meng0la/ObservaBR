@@ -23,7 +23,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: storage-parquet-pilot
+  group: ${{ github.event_name == 'workflow_dispatch' && 'storage-parquet-pilot' || format('{0}-{1}', github.workflow, github.ref) }}
   cancel-in-progress: false
 jobs:
   self-test:

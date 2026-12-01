@@ -15,7 +15,7 @@ ENV NODE_EXTRA_CA_CERTS=/app/infrastructure/certs/supabase-prod-ca-2021.crt
 WORKDIR /app
 RUN apt-get update \
  && apt-get upgrade -y --no-install-recommends \
- && apt-get install -y --no-install-recommends python3 curl ca-certificates \
+ && apt-get install -y --no-install-recommends python3 python3-boto3 ca-certificates \
  && rm -rf /var/lib/apt/lists/* /usr/local/lib/node_modules/npm \
  && rm -f /usr/local/bin/npm /usr/local/bin/npx
 COPY --from=build /opt/observabr-storage /opt/observabr-storage
