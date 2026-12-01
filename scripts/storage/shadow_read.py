@@ -18,14 +18,31 @@ from expense_catalog import create_catalog, COVERAGE
 MAX_BYTES = 40*1024*1024
 SAFE_KEY = re.compile(r"(?:catalogs/v1/camara/expense/sha256=[a-f0-9]{64}/catalog\.json|pilot/v1/camara/expense/year=202[3-6]/month=(?:0[1-9]|1[0-2])/sha256=[a-f0-9]{64}/(?:expenses\.parquet|manifest\.json))")
 
+class ShadowFailure(Exception):
+    """Only fixed internal codes may cross the process boundary."""
+    def __init__(self, code):
+        self.code = code
+        super().__init__(code)
+
+STAGE = "configuration"
+
+def stage(name):
+    global STAGE
+    STAGE = name
+
+def require(condition, code):
+    if not condition:
+        raise ShadowFailure(code)
+
 def configuration(env):
     endpoint = env.get("R2_ENDPOINT","")
     bucket = env.get("R2_BUCKET","")
     access = env.get("R2_ACCESS_KEY_ID","")
     secret = env.get("R2_SECRET_ACCESS_KEY","")
     digest = env.get("R2_CATALOG_SHA256","")
-    check(re.fullmatch(r"https://[a-f0-9]{32}\.r2\.cloudflarestorage\.com",endpoint) and bucket=="observabr-data-lake" and env.get("R2_REGION")=="auto","invalid R2 configuration")
-    check(re.fullmatch(r"[A-Za-z0-9]{16,128}",access) and re.fullmatch(r"[A-Za-z0-9+/=_-]{32,256}",secret) and HASH.fullmatch(digest),"invalid reader credentials or catalog hash")
+    require(re.fullmatch(r"https://[a-f0-9]{32}\.r2\.cloudflarestorage\.com",endpoint) and bucket=="observabr-data-lake" and env.get("R2_REGION")=="auto","CONFIG_ENDPOINT_BUCKET_REGION")
+    require(re.fullmatch(r"[A-Za-z0-9]{16,128}",access) and re.fullmatch(r"[A-Za-z0-9+/=_-]{32,256}",secret),"CONFIG_READER_FORMAT")
+    require(HASH.fullmatch(digest),"CONFIG_CATALOG_HASH")
     return endpoint,bucket,access,secret,digest
 
 def fetch(config, key, digest, max_bytes, dest, expected_size=None):
@@ -36,19 +53,36 @@ def fetch(config, key, digest, max_bytes, dest, expected_size=None):
     credentials='user = "'+access+':'+secret+'"\n'
     args=["/usr/bin/curl","--disable","--config","-","--aws-sigv4","aws:amz:auto:s3",
           "--proto","=https","--noproxy","*","--path-as-is","--fail","--silent",
-          "--connect-timeout","5","--max-time","12","--max-filesize",str(max_bytes),"--output",str(dest),url]
-    result=subprocess.run(args,input=credentials,text=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=15,env={"PATH":"/usr/bin:/bin","LANG":"C"})
-    check(result.returncode==0,"R2 read failed")
+          "--connect-timeout","5","--max-time","12","--max-filesize",str(max_bytes),"--output",str(dest),"--write-out","%{http_code}",url]
+    try:
+        result=subprocess.run(args,input=credentials,text=True,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=15,env={"PATH":"/usr/bin:/bin","LANG":"C"})
+    except subprocess.TimeoutExpired:
+        raise ShadowFailure("CURL_TIMEOUT") from None
+    except OSError:
+        raise ShadowFailure("CURL_EXECUTION") from None
+    # No raw curl output or server response body enters the application log.
+    if result.stdout in ("401","403"):
+        raise ShadowFailure("HTTP_ACCESS_DENIED")
+    if result.stdout=="404":
+        raise ShadowFailure("HTTP_NOT_FOUND")
+    if result.stdout=="429":
+        raise ShadowFailure("HTTP_RATE_LIMIT")
+    if re.fullmatch(r"5[0-9]{2}",result.stdout):
+        raise ShadowFailure("HTTP_UPSTREAM")
+    if result.returncode:
+        code={5:"CURL_DNS",6:"CURL_DNS",7:"CURL_CONNECT",28:"CURL_TIMEOUT",35:"CURL_TLS",60:"CURL_TLS",63:"CURL_SIZE_LIMIT"}.get(result.returncode,"CURL_OTHER")
+        raise ShadowFailure(code)
+    require(result.stdout=="200","HTTP_UNEXPECTED_STATUS")
     size=dest.stat().st_size
-    check(0<size<=max_bytes and (expected_size is None or expected_size==size),"R2 object size mismatch")
-    check(sha(dest.read_bytes())==digest,"R2 object hash mismatch")
+    require(0<size<=max_bytes and (expected_size is None or expected_size==size),"OBJECT_SIZE_MISMATCH")
+    require(sha(dest.read_bytes())==digest,"OBJECT_HASH_MISMATCH")
 
 def parity(input_dir, catalog, recovered, root):
     check(catalog["schemaVersion"]==1 and catalog["dataset"]=="camara/expense" and catalog["coverage"]==COVERAGE
           and catalog["selection"]=="explicit_full_index_snapshot_one_version_per_competency" and catalog["columns"]==dict(COLUMNS),"invalid catalog contract")
     months=catalog["months"]
     plan=json.loads((input_dir/"plan.json").read_text())
-    check(isinstance(months,list) and 0<len(months)==len(plan)==catalog["partitions"]<=48,"catalog stale: partition count")
+    require(isinstance(months,list) and 0<len(months)==len(plan)==catalog["partitions"]<=48,"SNAPSHOT_PARTITION_COUNT")
     planned={(p["year"],p["month"]):p for p in plan}
     seen=set()
     expected_paths=[]
@@ -59,26 +93,28 @@ def parity(input_dir, catalog, recovered, root):
             year,month=m["year"],m["month"]
             check(type(year) is int and 2023<=year<=2026 and type(month) is int and 1<=month<=12,"invalid scope")
             key=(year,month)
-            check(key not in seen and key in planned,"catalog stale or duplicate competency")
+            require(key not in seen and key in planned,"SNAPSHOT_SCOPE_MISMATCH")
             seen.add(key)
             scope=f"{year}-{month:02d}"
             source=input_dir/(scope+".json")
             check(source.stat().st_size<=16*1024*1024,"snapshot size exceeded")
             raw=source.read_bytes()
-            check(sha(raw)==m["projectionSha256"],"catalog stale: projection changed")
+            require(sha(raw)==m["projectionSha256"],"SNAPSHOT_HASH_CHANGED")
             expected=normalize(json.loads(raw))
-            check(len(expected)==m["rows"]==planned[key]["rows"],"row count mismatch")
+            require(len(expected)==m["rows"]==planned[key]["rows"],"SNAPSHOT_ROW_COUNT")
             path=recovered/scope/"expenses.parquet"
             actual=db.execute("SELECT "+",".join(NAMES)+" FROM read_parquet(?) ORDER BY id",[str(path)]).fetchall()
-            check(actual==expected,"row-level parity failed")
+            require(actual==expected,"ROW_PARITY_MISMATCH")
             expected_paths.append(str(path))
             expected_rows+=len(expected)
+        stage("duckdb_history")
         query="""SELECT owner,year,month,sum(amount),count(*) FILTER(WHERE financial_status='pending')
                  FROM read_parquet(?) GROUP BY owner,year,month ORDER BY owner,year,month"""
         started=time.perf_counter()
         histories=db.execute(query,[expected_paths]).fetchall()
         query_ms=round((time.perf_counter()-started)*1000,2)
         check(len(histories)>0 and expected_rows==catalog["rows"],"history aggregation mismatch")
+    stage("catalog_rebuild")
     # Reconstruct the entire catalog from recovered objects and validate global uniqueness, sums and types.
     report={"coverage":COVERAGE,"months":[{"year":m["year"],"month":m["month"],"rows":m["rows"],"pending":m["pending"],
             "parquetBytes":m["parquetBytes"],"parquetSha256":m["parquetSha256"],"objectKey":m["parquetKey"]} for m in months],
@@ -93,12 +129,15 @@ def parity(input_dir, catalog, recovered, root):
 
 def run(input_dir):
     started=time.perf_counter()
+    stage("configuration")
     config=configuration(os.environ)
     digest=config[-1]
     with tempfile.TemporaryDirectory(prefix="observabr-r2-shadow-") as tmp:
         root=Path(tmp)
         catalog_path=root/"catalog.json"
+        stage("catalog_fetch")
         fetch(config,f"catalogs/v1/camara/expense/sha256={digest}/catalog.json",digest,128*1024,catalog_path)
+        stage("catalog_decode")
         catalog=json.loads(catalog_path.read_text())
         months=catalog["months"]
         check(isinstance(months,list) and 0<len(months)==catalog["partitions"]<=48,"invalid catalog partitions")
@@ -107,6 +146,7 @@ def run(input_dir):
         recovered.mkdir(mode=0o700)
         total=0
         for m in months:
+            stage("partition_plan")
             year,month=m["year"],m["month"]
             check(type(year) is int and 2023<=year<=2026 and type(month) is int and 1<=month<=12,"invalid scope")
             scope=f"{year}-{month:02d}"
@@ -120,8 +160,11 @@ def run(input_dir):
             check(total<=MAX_BYTES+48*16384,"batch byte budget")
             directory=recovered/scope
             directory.mkdir(mode=0o700)
+            stage("parquet_fetch")
             fetch(config,m["parquetKey"],phash,pb,directory/"expenses.parquet",pb)
+            stage("manifest_fetch")
             fetch(config,m["manifestKey"],m["manifestSha256"],mb,directory/"manifest.json",mb)
+        stage("snapshot_compare")
         metrics=parity(input_dir,catalog,recovered,root)
         metrics.update({"catalogSha256":digest,"downloadBytes":total+catalog_path.stat().st_size,
                         "elapsedMs":round((time.perf_counter()-started)*1000),"pythonPeakRssKiB":resource.getrusage(resource.RUSAGE_SELF).ru_maxrss})
@@ -153,16 +196,28 @@ def self_test():
         src.write_text(src.read_text()+" ")
         try:
             parity(source,catalog,recovered,root)
-        except ValueError:
-            pass
+        except ShadowFailure as exc:
+            check(exc.code=="SNAPSHOT_HASH_CHANGED","wrong stale snapshot code")
         else:
             raise ValueError("stale snapshot accepted")
         try:
             configuration({"R2_ENDPOINT":"https://evil.example"})
-        except ValueError:
-            pass
+        except ShadowFailure as exc:
+            check(exc.code=="CONFIG_ENDPOINT_BUCKET_REGION","wrong endpoint code")
         else:
             raise ValueError("untrusted endpoint accepted")
+        # Offline contract tests: no real secret, network, or response body.
+        from unittest.mock import patch
+        dummy_config=("https://"+("a"*32)+".r2.cloudflarestorage.com","observabr-data-lake","a"*32,"b"*64,"c"*64)
+        key="catalogs/v1/camara/expense/sha256="+("c"*64)+"/catalog.json"
+        for status,exit_code,expected_code in [("403",22,"HTTP_ACCESS_DENIED"),("404",22,"HTTP_NOT_FOUND"),("000",28,"CURL_TIMEOUT"),("000",60,"CURL_TLS"),("302",0,"HTTP_UNEXPECTED_STATUS")]:
+            with patch("subprocess.run",return_value=subprocess.CompletedProcess([],exit_code,status)):
+                try:
+                    fetch(dummy_config,key,"c"*64,100,root/"mock.json")
+                except ShadowFailure as exc:
+                    check(exc.code==expected_code,"wrong transport diagnostic")
+                else:
+                    raise ValueError("invalid transport response accepted")
     print("R2_SHADOW_SELF_TEST_OK")
 
 if __name__=="__main__":
@@ -176,7 +231,8 @@ if __name__=="__main__":
         try:
             check(a.input is not None,"input required")
             run(a.input)
-        except Exception:
-            # Never emit request, credential, database or record details into runtime logs.
-            print("R2_SHADOW_FAILED",file=sys.stderr)
+        except Exception as exc:
+            # All output fields originate from fixed internal stages/codes.
+            code=exc.code if isinstance(exc,ShadowFailure) else "STAGE_FAILED"
+            print("R2_SHADOW_FAILURE "+STAGE+" "+code,file=sys.stderr)
             sys.exit(1)
