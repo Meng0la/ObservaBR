@@ -4,6 +4,8 @@ import {mkdtemp,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import type {FastifyBaseLogger} from 'fastify'
+import type pg from 'pg'
+import {hybridEnabled,runHybridHistory} from './storage-hybrid.ts'
 import {parseShadowFailure,shadowEnabled} from './storage-shadow.ts'
 const execute=promisify(execFile)
 const sharedKeys=['rows','partitions','pending','cacheBytes','elapsedMs'] as const
@@ -26,7 +28,7 @@ export function cacheMetrics(stdout:string,tag:string,digest:string,benchmark=fa
     !Number.isInteger(result.cacheBytes)||result.cacheBytes<1||result.cacheBytes>40*1024*1024+48*16384+128*1024)throw Error('Cache metrics out of scope')
  return {...result,catalogSha256:digest}
 }
-export function createStorageCache(log:FastifyBaseLogger,env:NodeJS.ProcessEnv=process.env){
+export function createStorageCache(log:FastifyBaseLogger,env:NodeJS.ProcessEnv=process.env,db?:pg.Pool){
  let root:string|undefined,task:Promise<void>|undefined
  let closed=false
  const abort=new AbortController()
@@ -52,6 +54,7 @@ export function createStorageCache(log:FastifyBaseLogger,env:NodeJS.ProcessEnv=p
    for(const key of ['rows','partitions','pending','cacheBytes'] as const)
     if(metrics[key]!==ready[key])throw Error('Cache metadata mismatch')
    log.info({...metrics,nodeRssBytes:process.memoryUsage().rss},'R2_CACHE_BENCHMARK_OK')
+   if(db&&hybridEnabled(env)&&!abort.signal.aborted)await runHybridHistory(log,db,root,digest,abort.signal)
   }catch(error){
    if(!closed){
     const e=error as {stderr?:unknown,signal?:unknown,killed?:unknown}

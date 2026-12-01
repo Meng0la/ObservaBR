@@ -4,7 +4,7 @@ import {runStorageShadow} from './storage-shadow.ts'
 import {createStorageCache} from './storage-cache.ts'
 const pool=database()
 const server=await app(pool)
-const cache=createStorageCache(server.log)
+const cache=createStorageCache(server.log,process.env,pool)
 server.addHook('onClose',()=>cache.close())
 server.addHook('onClose',()=>pool.end())
 process.once('SIGTERM',()=>void server.close())

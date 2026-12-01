@@ -8,8 +8,8 @@ const execute=promisify(execFile)
 export function shadowEnabled(env:NodeJS.ProcessEnv=process.env){
  return env.R2_SHADOW_ENABLED==='true'
 }
-const diagnosticStages=new Set(['configuration','catalog_fetch','catalog_decode','partition_plan','parquet_fetch','manifest_fetch','snapshot_compare','duckdb_history','catalog_rebuild','cache_prepare','cache_verify','cache_publish','cache_query'])
-const diagnosticCodes=new Set(['CONFIG_ENDPOINT_BUCKET_REGION','CONFIG_READER_FORMAT','CONFIG_CATALOG_HASH','SDK_TIMEOUT','SDK_TLS','SDK_CONNECT','SDK_TRANSPORT','SDK_REQUEST_SCOPE','SDK_SIGNATURE_MISMATCH','SDK_INVALID_CREDENTIAL','HTTP_BAD_REQUEST','HTTP_ACCESS_DENIED','HTTP_NOT_FOUND','HTTP_RATE_LIMIT','HTTP_UPSTREAM','HTTP_UNEXPECTED_STATUS','OBJECT_SIZE_MISMATCH','OBJECT_HASH_MISMATCH','SNAPSHOT_PARTITION_COUNT','SNAPSHOT_SCOPE_MISMATCH','SNAPSHOT_HASH_CHANGED','SNAPSHOT_ROW_COUNT','ROW_PARITY_MISMATCH','CACHE_LAYOUT','CACHE_SIZE_LIMIT','CACHE_QUERY_MISMATCH','STAGE_FAILED'])
+const diagnosticStages=new Set(['configuration','catalog_fetch','catalog_decode','partition_plan','parquet_fetch','manifest_fetch','snapshot_compare','duckdb_history','catalog_rebuild','cache_prepare','cache_verify','cache_publish','cache_query','hybrid_snapshot','hybrid_compare'])
+const diagnosticCodes=new Set(['CONFIG_ENDPOINT_BUCKET_REGION','CONFIG_READER_FORMAT','CONFIG_CATALOG_HASH','SDK_TIMEOUT','SDK_TLS','SDK_CONNECT','SDK_TRANSPORT','SDK_REQUEST_SCOPE','SDK_SIGNATURE_MISMATCH','SDK_INVALID_CREDENTIAL','HTTP_BAD_REQUEST','HTTP_ACCESS_DENIED','HTTP_NOT_FOUND','HTTP_RATE_LIMIT','HTTP_UPSTREAM','HTTP_UNEXPECTED_STATUS','OBJECT_SIZE_MISMATCH','OBJECT_HASH_MISMATCH','SNAPSHOT_PARTITION_COUNT','SNAPSHOT_SCOPE_MISMATCH','SNAPSHOT_HASH_CHANGED','SNAPSHOT_ROW_COUNT','ROW_PARITY_MISMATCH','CACHE_LAYOUT','CACHE_SIZE_LIMIT','CACHE_QUERY_MISMATCH','HYBRID_INVALID_INPUT','HYBRID_MEMBERSHIP_MISMATCH','HYBRID_HISTORY_MISMATCH','STAGE_FAILED'])
 export function parseShadowFailure(stderr:unknown){
  if(typeof stderr!=='string')return undefined
  const lines=stderr.split('\n').filter(l=>l.startsWith('R2_SHADOW_FAILURE '))
