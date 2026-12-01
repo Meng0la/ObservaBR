@@ -1,0 +1,63 @@
+name: Diagnóstico R2
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: r2-diagnostics
+  cancel-in-progress: false
+jobs:
+  verify-r2:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Testar gravação e recuperação de objeto sintético
+        shell: bash
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ vars.R2_ENDPOINT }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+          AWS_DEFAULT_REGION: ${{ vars.R2_REGION }}
+          AWS_EC2_METADATA_DISABLED: 'true'
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          AWS_MAX_ATTEMPTS: '2'
+          AWS_PAGER: ''
+        run: |
+          set -euo pipefail
+          if [[ -z "$AWS_ACCESS_KEY_ID" || -z "$AWS_SECRET_ACCESS_KEY" ]]; then
+            echo "::error::Credenciais R2 ausentes"
+            exit 1
+          fi
+          if [[ ! "$R2_ENDPOINT" =~ ^https://[0-9a-f]{32}\.r2\.cloudflarestorage\.com$ || "$R2_BUCKET" != observabr-data-lake || "$AWS_DEFAULT_REGION" != auto ]]; then
+            echo "::error::Confira R2_ENDPOINT, R2_BUCKET e R2_REGION"
+            exit 1
+          fi
+          aws --version
+          tmp=$(mktemp -d)
+          trap 'rm -rf -- "$tmp"' EXIT
+          export AWS_CONFIG_FILE="$tmp/aws-config"
+          aws configure set default.s3.addressing_style path
+          key="_diagnostics/r2/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.txt"
+          printf 'ObservaBR R2 synthetic integrity probe\nrun=%s\nattempt=%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > "$tmp/original"
+          expected=$(sha256sum "$tmp/original" | cut -d ' ' -f 1)
+          bytes=$(wc -c < "$tmp/original" | tr -d '[:space:]')
+          s3=(aws --endpoint-url "$R2_ENDPOINT" --region auto --no-cli-pager --cli-connect-timeout 15 --cli-read-timeout 30 s3api)
+          "${s3[@]}" put-object --bucket "$R2_BUCKET" --key "$key" --body "$tmp/original" --content-type text/plain --metadata "sha256=$expected" --if-none-match '*' >/dev/null
+          remote_meta=$("${s3[@]}" head-object --bucket "$R2_BUCKET" --key "$key" --query '[ContentLength,Metadata.sha256]' --output text)
+          read -r remote_bytes remote_hash <<< "$remote_meta"
+          [[ "$remote_bytes" == "$bytes" && "$remote_hash" == "$expected" ]] || { echo "::error::Metadados divergentes"; exit 1; }
+          "${s3[@]}" get-object --bucket "$R2_BUCKET" --key "$key" "$tmp/recovered" >/dev/null
+          actual=$(sha256sum "$tmp/recovered" | cut -d ' ' -f 1)
+          [[ "$expected" == "$actual" ]] && cmp -s "$tmp/original" "$tmp/recovered" || { echo "::error::Bytes recuperados divergentes"; exit 1; }
+          {
+            echo '## Diagnóstico R2'
+            echo '- Gravação e leitura: aprovadas'
+            echo '- Comparação byte a byte e SHA-256: aprovadas'
+            printf -- '- Objeto sintético: `%s` (%s bytes)\n' "$key" "$bytes"
+            printf -- '- SHA-256: `%s`\n' "$actual"
+            echo '- O pequeno objeto permanece privado para inspeção.'
+            echo '- Nenhum dado de produção consultado ou transferido.'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "R2_DIAGNOSTIC_OK sha256=$actual bytes=$bytes"
