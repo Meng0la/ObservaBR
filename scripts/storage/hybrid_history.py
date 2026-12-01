@@ -1,5 +1,6 @@
 """Experimental history parity only. PostgreSQL remains the membership authority."""
 import argparse
+import csv
 import json
 import os
 import re
@@ -51,6 +52,28 @@ def reference_groups(rows):
         result.append((owner,month,amount(row["amount"],GROUP_MONEY),pending))
     return sorted(result,key=lambda r:(r[0],r[1]))
 
+def load_hot(db,hot):
+    """One typed bulk scan rather than an INSERT transaction per row."""
+    reader.stage("hybrid_bulk_load")
+    started=time.perf_counter()
+    # All values have already passed strict ID, owner, scope and Decimal validation.
+    # Empty CSV amounts are SQL NULL; zero remains 0.00, never an empty string.
+    with tempfile.TemporaryDirectory(prefix="observabr-hot-") as tmp:
+        path=Path(tmp)/"hot.csv"
+        with path.open("x",encoding="utf-8",newline="") as stream:
+            csv.writer(stream,lineterminator="\n").writerows(hot)
+        reader.require(path.stat().st_size<=MAX_BYTES,"HYBRID_INVALID_INPUT")
+        if hot:
+            db.execute("""CREATE TABLE hot AS SELECT * FROM read_csv(?,header=false,auto_detect=false,
+                delim=',',nullstr='',parallel=false,
+                columns={'id':'VARCHAR','owner':'VARCHAR','year':'INTEGER','month':'INTEGER','amount':'DECIMAL(18,2)'})""",
+                [str(path)])
+        else:
+            db.execute("CREATE TABLE hot(id VARCHAR,owner VARCHAR,year INTEGER,month INTEGER,amount DECIMAL(18,2))")
+    count,unique=db.execute("SELECT count(*),count(DISTINCT id) FROM hot").fetchone()
+    reader.require(count==unique==len(hot),"HYBRID_MEMBERSHIP_MISMATCH")
+    return round((time.perf_counter()-started)*1000,2)
+
 def compare(paths,payload,cached_rows):
     reader.stage("hybrid_compare")
     started=time.perf_counter()
@@ -58,9 +81,8 @@ def compare(paths,payload,cached_rows):
     hot=hot_rows(payload["rows"])
     expected=reference_groups(payload["reference"])
     with duckdb.connect(":memory:",config=CONFIG) as db:
-        db.execute("CREATE TABLE hot(id VARCHAR PRIMARY KEY,owner VARCHAR,year INTEGER,month INTEGER,amount DECIMAL(18,2))")
-        if hot:
-            db.executemany("INSERT INTO hot VALUES (?,?,?,?,?)",hot)
+        bulk_load_ms=load_hot(db,hot)
+        reader.stage("hybrid_merge")
         db.execute("CREATE TABLE cold AS SELECT id,owner,year,month,amount FROM read_parquet(?)",[paths])
         count,unique=db.execute("SELECT count(*),count(DISTINCT id) FROM cold").fetchone()
         reader.require(count==unique==cached_rows and count<=MAX_ROWS,"HYBRID_MEMBERSHIP_MISMATCH")
@@ -81,6 +103,7 @@ def compare(paths,payload,cached_rows):
         reader.require(merged==distinct==len(hot) and unchanged+updated+cache_only==count
                        and unchanged+updated+new==len(hot),"HYBRID_MEMBERSHIP_MISMATCH")
         prepare_ms=round((time.perf_counter()-started)*1000,2)
+        reader.stage("hybrid_group")
         started=time.perf_counter()
         actual=db.execute("""SELECT owner,printf('%04d-%02d',year,month) AS competency,sum(amount),
                            count(*) FILTER(WHERE amount IS NULL)
@@ -89,7 +112,7 @@ def compare(paths,payload,cached_rows):
         reader.require(actual==expected,"HYBRID_HISTORY_MISMATCH")
     return {"currentRows":len(hot),"cachedRows":count,"unchanged":unchanged,"updated":updated,"newRows":new,
             "cacheOnly":cache_only,"mergedRows":merged,"uniqueRows":distinct,"historyGroups":len(actual),
-            "prepareMs":prepare_ms,"queryMs":query_ms,"pythonPeakRssKiB":resource.getrusage(resource.RUSAGE_SELF).ru_maxrss}
+            "prepareMs":prepare_ms,"bulkLoadMs":bulk_load_ms,"queryMs":query_ms,"pythonPeakRssKiB":resource.getrusage(resource.RUSAGE_SELF).ru_maxrss}
 
 def self_test():
     def row(id,owner,month,amount):
@@ -119,6 +142,18 @@ def self_test():
             else:
                 raise ValueError("invalid hybrid accepted")
         check(compare([path],{"rows":[],"reference":[]},len(cold))["cacheOnly"]==len(cold),"cache-only leak")
+        # Exercise the same bulk path at the maximum admitted snapshot size.
+        # Reuse small cold fixture; the remaining IDs are new rows with an exact sum.
+        extra=MAX_ROWS-len(hot)
+        large=hot+[{"id":f"{i+100:064x}","owner":"555","year":2026,"month":7,"amount":"1.00"}
+                   for i in range(extra)]
+        large_ref=ref+[group("555",7,f"{extra}.00",0)]
+        started=time.perf_counter()
+        scaled=compare([path],{"rows":large,"reference":large_ref},len(cold))
+        elapsed=round((time.perf_counter()-started)*1000)
+        check(scaled["uniqueRows"]==MAX_ROWS and scaled["newRows"]==extra+1,"scale fixture membership")
+        check(elapsed<60000,"scale fixture exceeded 60 s budget")
+        print(f"R2_HYBRID_SCALE_OK rows={MAX_ROWS} elapsedMs={elapsed} bulkLoadMs={scaled['bulkLoadMs']}")
     print("R2_HYBRID_HISTORY_SELF_TEST_OK")
 
 if __name__=="__main__":

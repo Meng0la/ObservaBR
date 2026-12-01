@@ -43,9 +43,19 @@ export function hybridMetrics(stdout:string,digest:string):Record<string,number|
     v.unchanged+v.updated+v.cacheOnly!==v.cachedRows||
     v.mergedRows!==v.currentRows||v.uniqueRows!==v.currentRows||
     v.historyGroups>v.currentRows)throw Error('Inconsistent hybrid counts')
- const times=['prepareMs','queryMs','pythonPeakRssKiB'] as const
+ const times=['prepareMs','bulkLoadMs','queryMs','pythonPeakRssKiB'] as const
  for(const key of times)if(typeof v[key]!=='number'||!Number.isFinite(v[key])||v[key]<0)throw Error('Invalid hybrid metric')
  return {...Object.fromEntries([...counts,...times].map(k=>[k,v[k]])),catalogSha256:digest}
+}
+export function hybridFailure(error:unknown,stage:string){
+ const e=error as {stderr?:unknown,killed?:unknown,signal?:unknown,code?:unknown}
+ const reason=e?.signal==='SIGKILL'?'PROCESS_SIGKILL':
+  e?.killed===true&&e?.signal==='SIGTERM'?'PROCESS_TIMEOUT':
+  e?.killed===true?'PROCESS_KILLED':
+  e?.code==='ENOENT'?'PROCESS_NOT_FOUND':
+  e?.code==='ERR_CHILD_PROCESS_STDIO_MAXBUFFER'?'PROCESS_OUTPUT_LIMIT':
+  typeof e?.code==='number'?'PROCESS_EXIT_NONZERO':'STAGE_FAILED'
+ return {stage,reason,...parseShadowFailure(e?.stderr)}
 }
 export async function runHybridHistory(log:FastifyBaseLogger,db:pg.Pool,cacheRoot:string,digest:string,signal:AbortSignal){
  const started=performance.now()
@@ -54,6 +64,7 @@ export async function runHybridHistory(log:FastifyBaseLogger,db:pg.Pool,cacheRoo
   root=await mkdtemp(join(tmpdir(),'observabr-hybrid-'))
   await exportHistorySnapshot(db,root)
   if(signal.aborted)return
+  log.info({elapsedMs:Math.round(performance.now()-started)},'R2_HYBRID_SNAPSHOT_OK')
   stage='hybrid_compare'
   const result=await execute('/usr/bin/python3',['scripts/storage/hybrid_history.py','--root',cacheRoot,'--snapshot',join(root,'snapshot.json')],
    {env:{PATH:'/usr/bin:/bin',LANG:'C.UTF-8',PYTHONPATH:'/opt/observabr-storage',R2_CATALOG_SHA256:digest,
@@ -62,8 +73,7 @@ export async function runHybridHistory(log:FastifyBaseLogger,db:pg.Pool,cacheRoo
   log.info({...hybridMetrics(result.stdout,digest),totalMs:Math.round(performance.now()-started),nodeRssBytes:process.memoryUsage().rss},'R2_HYBRID_HISTORY_OK')
  }catch(error){
   if(!signal.aborted){
-   const e=error as {stderr?:unknown}
-   log.warn({stage,reason:'STAGE_FAILED',...parseShadowFailure(e?.stderr)},'R2_HYBRID_HISTORY_FAILED: PostgreSQL permanece como fonte pública')
+   log.warn({...hybridFailure(error,stage),elapsedMs:Math.round(performance.now()-started)},'R2_HYBRID_HISTORY_FAILED: PostgreSQL permanece como fonte pública')
   }
  }finally{if(root)await rm(root,{recursive:true,force:true}).catch(()=>undefined)}
 }
