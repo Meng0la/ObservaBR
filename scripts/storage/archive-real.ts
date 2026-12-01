@@ -115,13 +115,16 @@ async function restoreVerified(root:string,verified:string,before:string[]){
 }
 async function recoverOnly(){
  if(process.env.ARCHIVE_CONFIRM!=='archive-recover')throw Error('Explicit recovery confirmation required')
+ const started=performance.now()
+ vaultConfig(process.env,'recover')
  const key=vaultKey(process.env.ARCHIVE_KEY_HEX)
  const root=await mkdtemp(join(tmpdir(),'observabr-vault-recover-'))
  try{
-  const transport=await r2Vault(root)
+  const transport=await r2Vault(root,process.env,'recover')
   const recovered=await recoverArchive(transport,root,process.env.ARCHIVE_DIGEST||'',process.env.ARCHIVE_REFERENCE_DIGEST||'',key)
   const total=await restoreVerified(root,recovered.verified,recovered.reference)
-  console.log('ARCHIVE_VAULT_RECOVERY_OK tables='+TABLES.length+' rows='+total)
+  const age=recovered.capturedAt===null?null:Math.round((Date.now()-Date.parse(recovered.capturedAt))/1000)
+  console.log('ARCHIVE_VAULT_RECOVERY_OK tables='+TABLES.length+' rows='+total+' recoverySeconds='+Math.ceil((performance.now()-started)/1000)+' snapshotAgeSeconds='+(age===null||age<0?'unknown':age))
  }finally{key.fill(0);await rm(root,{recursive:true,force:true})}
 }
 async function main(){
@@ -146,6 +149,7 @@ async function main(){
   if(preflight.role!==expected||!preflight.backup||preflight.writer||preflight.reader||preflight.elevated||
      preflight.version<170000||preflight.version>=180000||Number(preflight.bytes)>500000000)throw Error('Archive preflight refused')
   await client.query('set role observabr_backup')
+  const capturedAt=new Date().toISOString() // conservative start of the snapshot window
   await client.query('begin isolation level repeatable read read only')
   await client.query(SETTINGS)
   stage='source_fingerprint'
@@ -166,7 +170,7 @@ async function main(){
   if(persist){
    stage='vault_publish'
    const transport=mode==='fixture'?fixtureVault(root):await r2Vault(root)
-   const published=await publishArchive(transport,root,encrypted,hash,before,key)
+   const published=await publishArchive(transport,root,encrypted,hash,before,key,capturedAt)
    // The restored dump must come from the downloaded ciphertext, not the local original.
    await rm(verified)
    await rm(encrypted)
@@ -175,7 +179,7 @@ async function main(){
    if(JSON.stringify(recovered.reference)!==JSON.stringify(before))throw Error('Recovered reference mismatch')
    stage='isolated_restore'
    rows=await restoreVerified(root,recovered.verified,recovered.reference)
-   console.log('ARCHIVE_VAULT_VERIFIED mode='+mode+' sha256='+published.digest+' referenceSha256='+published.referenceDigest+' bytes='+published.dumpBytes+' rows='+rows)
+   console.log('ARCHIVE_VAULT_VERIFIED mode='+mode+' sha256='+published.digest+' referenceSha256='+published.referenceDigest+' bytes='+published.dumpBytes+' rows='+rows+' capturedAt='+capturedAt)
   }else{
    stage='isolated_restore'
    rows=await restoreVerified(root,verified,before)

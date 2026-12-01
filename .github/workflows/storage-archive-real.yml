@@ -106,8 +106,8 @@ jobs:
           ARCHIVE_DIGEST: ${{ inputs.digest }}
           ARCHIVE_REFERENCE_DIGEST: ${{ inputs.reference_digest }}
           ARCHIVE_KEY_HEX: ${{ secrets.OBSERVABR_ARCHIVE_KEY_HEX }}
-          ARCHIVE_R2_ACCESS_KEY_ID: ${{ secrets.ARCHIVE_R2_ACCESS_KEY_ID }}
-          ARCHIVE_R2_SECRET_ACCESS_KEY: ${{ secrets.ARCHIVE_R2_SECRET_ACCESS_KEY }}
+          ARCHIVE_R2_READ_ACCESS_KEY_ID: ${{ secrets.ARCHIVE_R2_READ_ACCESS_KEY_ID }}
+          ARCHIVE_R2_READ_SECRET_ACCESS_KEY: ${{ secrets.ARCHIVE_R2_READ_SECRET_ACCESS_KEY }}
           ARCHIVE_R2_ENDPOINT: ${{ vars.ARCHIVE_R2_ENDPOINT }}
           ARCHIVE_R2_BUCKET: ${{ vars.ARCHIVE_R2_BUCKET }}
         run: node scripts/storage/archive-real.ts
