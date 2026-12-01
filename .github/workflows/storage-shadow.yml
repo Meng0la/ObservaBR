@@ -4,6 +4,8 @@ on:
     paths:
       - 'scripts/storage/**'
       - 'apps/api/storage-shadow.ts'
+      - 'apps/api/storage-cache.ts'
+      - 'tests/storage-cache.test.ts'
       - 'apps/api/index.ts'
       - 'Dockerfile'
       - '.github/workflows/storage-shadow.yml'
@@ -19,3 +21,5 @@ jobs:
           persist-credentials: false
       - run: docker build -t observabr-shadow:test .
       - run: docker run --rm --network none --env PYTHONPATH=/opt/observabr-storage --entrypoint /usr/bin/python3 observabr-shadow:test scripts/storage/shadow_read.py --self-test
+
+      - run: docker run --rm --network none --env PYTHONPATH=/opt/observabr-storage --entrypoint /usr/bin/python3 observabr-shadow:test scripts/storage/expense_cache.py --self-test
