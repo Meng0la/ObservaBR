@@ -41,3 +41,17 @@ test('Storage batch discovers nonempty competencies without silent truncation',a
  }} as unknown as pg.PoolClient
  assert.equal((await discover(db,'all')).length,2)
 })
+
+import {routeReference} from '../scripts/storage/export-expense-batch.ts'
+import {summaryCountsSql,expenseHistorySql} from '../apps/api/app.ts'
+test('Storage candidate route reference uses existing API SQL, no separate snapshot',async()=>{
+ const summary={kind:'expense',n:1,links:1,last:null,from:null,to:null}
+ const history=[{owner:'123',month:'2026-04',amount:'-1.00',pending:0}]
+ const calls:string[]=[]
+ const db={query:async(sql:string)=>{
+  calls.push(sql)
+  return {rows:sql===expenseHistorySql(false)?history:[summary]}
+ }} as unknown as pg.PoolClient
+ assert.deepEqual(JSON.parse(await routeReference(db)),{schemaVersion:1,summary,history})
+ assert.deepEqual(calls,["select * from ("+summaryCountsSql+") s where kind='expense'",expenseHistorySql(false)])
+})

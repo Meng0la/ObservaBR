@@ -4,13 +4,14 @@ on:
     paths:
       - 'scripts/storage/**'
       - 'tests/storage-export.test.ts'
+      - 'apps/api/app.ts'
       - '.github/workflows/storage-expense-catalog.yml'
   workflow_dispatch:
     inputs:
       mode:
-        description: Verificar catálogo candidato ou publicar versão imutável
+        description: Simular, verificar objetos existentes ou publicar snapshot e catálogo juntos
         type: choice
-        options: [verify, publish]
+        options: [dry-run, verify, publish]
         default: verify
 permissions:
   contents: read
@@ -29,6 +30,7 @@ jobs:
           python3.12 -m venv "$RUNNER_TEMP/storage-venv"
           "$RUNNER_TEMP/storage-venv/bin/python" -m pip install --require-hashes --only-binary=:all: --no-deps -r scripts/storage/requirements.txt
           "$RUNNER_TEMP/storage-venv/bin/python" scripts/storage/expense_catalog.py --self-test
+          "$RUNNER_TEMP/storage-venv/bin/python" scripts/storage/validate_route_reference.py --self-test
   pilot:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: self-test
@@ -52,6 +54,7 @@ jobs:
           DATABASE_URL: ${{ secrets.OBSERVABR_API_DATABASE_URL }}
           NODE_EXTRA_CA_CERTS: ${{ github.workspace }}/infrastructure/certs/supabase-prod-ca-2021.crt
           EXPORT_YEAR: all
+          EXPORT_ROUTE_REFERENCE: 'true'
         run: |
           set -euo pipefail
           export EXPORT_ROOT="$RUNNER_TEMP/storage-pilot/input"
@@ -59,8 +62,16 @@ jobs:
       - name: Gerar Parquet e verificar cada linha
         run: |
           "$RUNNER_TEMP/storage-venv/bin/python" scripts/storage/expense_batch.py --source "$RUNNER_TEMP/storage-pilot/input" --output "$RUNNER_TEMP/storage-pilot/output"
-      - name: Recuperar e verificar exatamente a versão de cada competência
+      - name: Validar catálogo local e contratos das rotas antes de publicar
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/storage-pilot"
+          "$RUNNER_TEMP/storage-venv/bin/python" scripts/storage/expense_catalog.py --report "$root/output/batch-report.json" --recovered "$root/output" --output "$root/candidate.json"
+          "$RUNNER_TEMP/storage-venv/bin/python" scripts/storage/validate_route_reference.py --catalog "$root/candidate.json" --root "$root/output" --reference "$root/input/route-reference.json"
+      - name: Reutilizar ou publicar objetos imutáveis e verificar download
+        if: inputs.mode != 'dry-run'
         env:
+          MODE: ${{ inputs.mode }}
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           R2_ENDPOINT: ${{ vars.R2_ENDPOINT }}
@@ -80,11 +91,26 @@ jobs:
           export AWS_CONFIG_FILE="$root/aws-config"
           aws configure set default.s3.addressing_style path
           s3=(aws --endpoint-url "$R2_ENDPOINT" --region auto --no-cli-pager --cli-connect-timeout 15 --cli-read-timeout 30 s3api)
+          case "$MODE" in verify|publish) ;; *) exit 1 ;; esac
+          reused=0
+          written=0
           recover() {
-            local file="$1" object="$2" dest="$3" expected bytes remote remote_bytes remote_hash actual
+            local file="$1" object="$2" dest="$3" type="$4" expected bytes remote remote_bytes remote_hash actual
             expected=$(sha256sum "$file" | cut -d ' ' -f 1)
             bytes=$(wc -c < "$file" | tr -d '[:space:]')
-            remote=$("${s3[@]}" head-object --bucket "$R2_BUCKET" --key "$object" --query '[ContentLength,Metadata.sha256]' --output text)
+            # Existing objects are not rewritten. On failed HEAD, only publish mode may
+            # attempt a conditional create; final HEAD/GET/byte comparison is mandatory.
+            if remote=$("${s3[@]}" head-object --bucket "$R2_BUCKET" --key "$object" --query '[ContentLength,Metadata.sha256]' --output text 2>/dev/null); then
+              reused=$((reused+1))
+            else
+              [[ "$MODE" == publish ]]
+              if "${s3[@]}" put-object --bucket "$R2_BUCKET" --key "$object" --body "$file" --content-type "$type" --metadata "sha256=$expected" --if-none-match '*' >/dev/null; then
+                written=$((written+1))
+              else
+                echo 'PUT não concluído; exige recuperação idêntica'
+              fi
+              remote=$("${s3[@]}" head-object --bucket "$R2_BUCKET" --key "$object" --query '[ContentLength,Metadata.sha256]' --output text)
+            fi
             read -r remote_bytes remote_hash <<< "$remote"
             [[ "$remote_bytes" == "$bytes" && "$remote_hash" == "$expected" ]]
             "${s3[@]}" get-object --bucket "$R2_BUCKET" --key "$object" "$dest" >/dev/null
@@ -103,14 +129,17 @@ jobs:
             directory=$(basename "${manifest%/*}")
             [[ "$directory" =~ ^202[3-6]-(0[1-9]|1[0-2])$ ]]
             mkdir -m 700 "$root/recovered/$directory"
-            recover "${manifest%/*}/expenses.parquet" "$key" "$root/recovered/$directory/expenses.parquet"
-            recover "$manifest" "${key%/*}/manifest.json" "$root/recovered/$directory/manifest.json"
+            recover "${manifest%/*}/expenses.parquet" "$key" "$root/recovered/$directory/expenses.parquet" application/vnd.apache.parquet
+            recover "$manifest" "${key%/*}/manifest.json" "$root/recovered/$directory/manifest.json" application/json
             echo "CATALOG_PARTITION_RECOVERED $directory"
           done
+          echo "STORAGE_OBJECT_REUSE_OK reused=$reused written=$written"
       - name: Consultar todas as competências recuperadas com DuckDB
+        if: inputs.mode != 'dry-run'
         run: |
           root="$RUNNER_TEMP/storage-pilot"
           "$RUNNER_TEMP/storage-venv/bin/python" scripts/storage/expense_catalog.py --report "$root/output/batch-report.json" --recovered "$root/recovered" --output "$root/catalog.json"
+          cmp -s "$root/candidate.json" "$root/catalog.json"
       - name: Publicar catálogo imutável
         if: inputs.mode == 'publish'
         env:
@@ -136,8 +165,10 @@ jobs:
           hash=$(sha256sum "$root/catalog.json" | cut -d ' ' -f 1)
           bytes=$(wc -c < "$root/catalog.json" | tr -d '[:space:]')
           key="catalogs/v1/camara/expense/sha256=$hash/catalog.json"
-          if ! "${s3[@]}" put-object --bucket "$R2_BUCKET" --key "$key" --body "$root/catalog.json" --content-type application/json --metadata "sha256=$hash" --if-none-match '*' >/dev/null; then
-            echo 'Verificando objeto existente'
+          if ! "${s3[@]}" head-object --bucket "$R2_BUCKET" --key "$key" >/dev/null 2>&1; then
+            if ! "${s3[@]}" put-object --bucket "$R2_BUCKET" --key "$key" --body "$root/catalog.json" --content-type application/json --metadata "sha256=$hash" --if-none-match '*' >/dev/null; then
+              echo 'Verificando objeto existente'
+            fi
           fi
           remote=$("${s3[@]}" head-object --bucket "$R2_BUCKET" --key "$key" --query '[ContentLength,Metadata.sha256]' --output text)
           read -r remote_bytes remote_hash <<< "$remote"
@@ -150,12 +181,14 @@ jobs:
           MODE: ${{ inputs.mode }}
         run: |
           set -euo pipefail
-          case "$MODE" in verify|publish) ;; *) exit 1 ;; esac
+          case "$MODE" in dry-run|verify|publish) ;; *) exit 1 ;; esac
           root="$RUNNER_TEMP/storage-pilot"
-          hash=$(sha256sum "$root/catalog.json" | cut -d ' ' -f 1)
+          catalog="$root/catalog.json"
+          if [[ "$MODE" == dry-run ]]; then catalog="$root/candidate.json"; fi
+          hash=$(sha256sum "$catalog" | cut -d ' ' -f 1)
           {
             echo "## Catálogo de despesas R2 — $MODE"
-            jq '{partitions,rows,pending,parquetBytes,manifestBytes,sumPublished,sumOriginal,coverage}' "$root/catalog.json"
+            jq '{partitions,rows,pending,parquetBytes,manifestBytes,sumPublished,sumOriginal,coverage}' "$catalog"
             echo "SHA-256: $hash"
             echo "Chave candidata: catalogs/v1/camara/expense/sha256=$hash/catalog.json"
             echo 'Uma versão por competência; unicidade global conferida pelo DuckDB.'
