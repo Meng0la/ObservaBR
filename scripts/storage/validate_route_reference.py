@@ -8,8 +8,7 @@ from pathlib import Path
 import duckdb
 from expense_catalog import COVERAGE
 from expense_parquet import HASH, check, sha
-from hybrid_history import reference_groups
-from expense_cache import CONFIG
+from history_reference import CONFIG, reference_groups
 
 def iso_millis(value):
     if value is None:

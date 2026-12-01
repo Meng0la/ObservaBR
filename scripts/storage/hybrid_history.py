@@ -12,14 +12,13 @@ from decimal import Decimal
 from pathlib import Path
 import duckdb
 import shadow_read as reader
-from expense_cache import CONFIG, read_cache
+from expense_cache import read_cache
+from history_reference import CONFIG, reference_groups as parse_reference_groups
 from expense_parquet import HASH, MONEY, check
 
 MAX_ROWS=50000
 MAX_BYTES=16*1024*1024
-GROUP_MONEY=re.compile(r"-?\d{1,24}(?:\.\d{1,2})?")
 OWNER=re.compile(r"[0-9]{1,10}")
-MONTH=re.compile(r"202[3-6]-(?:0[1-9]|1[0-2])")
 
 def amount(value, pattern=MONEY):
     if value is None:
@@ -41,16 +40,10 @@ def hot_rows(rows):
     return result
 
 def reference_groups(rows):
-    reader.require(isinstance(rows,list) and len(rows)<=MAX_ROWS,"HYBRID_INVALID_INPUT")
-    result,seen=[],set()
-    for row in rows:
-        reader.require(isinstance(row,dict) and set(row)=={"owner","month","amount","pending"},"HYBRID_INVALID_INPUT")
-        owner,month,pending=row["owner"],row["month"],row["pending"]
-        reader.require(isinstance(owner,str) and OWNER.fullmatch(owner) and isinstance(month,str) and MONTH.fullmatch(month)
-                       and type(pending) is int and 0<=pending<=MAX_ROWS and (owner,month) not in seen,"HYBRID_INVALID_INPUT")
-        seen.add((owner,month))
-        result.append((owner,month,amount(row["amount"],GROUP_MONEY),pending))
-    return sorted(result,key=lambda r:(r[0],r[1]))
+    try:
+        return parse_reference_groups(rows)
+    except ValueError:
+        raise reader.ShadowFailure("HYBRID_INVALID_INPUT") from None
 
 def load_hot(db,hot):
     """One typed bulk scan rather than an INSERT transaction per row."""
