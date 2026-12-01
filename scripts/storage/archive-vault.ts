@@ -14,6 +14,21 @@ const ENDPOINT='https://90ee5c1d5bb674b346a931d3bb759722.r2.cloudflarestorage.co
 type Kind='database'|'reference'
 type ArchiveRef={version:1|2,dumpSha256:string,plainSha256:string,dumpBytes:number,reference:string[],capturedAt?:string}
 type VaultMode='publish'|'recover'
+type VaultDiagnostic='BUCKET_INVALID'|'ENDPOINT_INVALID'|'ACCESS_KEY_MISSING'|'ACCESS_KEY_FORMAT'|'SECRET_KEY_MISSING'|'SECRET_KEY_FORMAT'|'FORBIDDEN_CREDENTIALS'|'R2_AUTH_OR_PERMISSION'|'R2_OBJECT_NOT_FOUND'|'R2_CONDITION_FAILED'|'R2_CLIENT_UNAVAILABLE'|'R2_REQUEST_FAILED'
+export class VaultDiagnosticError extends Error{
+ constructor(readonly diagnostic:VaultDiagnostic){super(diagnostic)}
+}
+// Classify only known AWS error codes; never print stderr, command arguments or credentials.
+export function classifyVaultFailure(error:unknown):VaultDiagnostic{
+ const e=error as {code?:unknown,stderr?:unknown}|null
+ if(e?.code==='ENOENT')return 'R2_CLIENT_UNAVAILABLE'
+ const stderr=typeof e?.stderr==='string'?e.stderr:''
+ const code=/An error occurred \(([A-Za-z0-9]+)\) when calling the/.exec(stderr)?.[1]
+ if(code&&['AccessDenied','InvalidAccessKeyId','SignatureDoesNotMatch','InvalidToken','ExpiredToken','InvalidSecurity','403','401','Forbidden','Unauthorized'].includes(code))return 'R2_AUTH_OR_PERMISSION'
+ if(code&&['NoSuchKey','NoSuchBucket','NotFound','404'].includes(code))return 'R2_OBJECT_NOT_FOUND'
+ if(code&&['PreconditionFailed','412'].includes(code))return 'R2_CONDITION_FAILED'
+ return 'R2_REQUEST_FAILED'
+}
 function validCaptureTime(value:unknown):value is string{
  return typeof value==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString()===value
 }
@@ -28,10 +43,13 @@ export function archiveObjectKey(digest:string,kind:Kind){
 export function vaultConfig(env:NodeJS.ProcessEnv,mode:VaultMode='publish'){
  const access=mode==='recover'?env.ARCHIVE_R2_READ_ACCESS_KEY_ID:env.ARCHIVE_R2_ACCESS_KEY_ID
  const secret=mode==='recover'?env.ARCHIVE_R2_READ_SECRET_ACCESS_KEY:env.ARCHIVE_R2_SECRET_ACCESS_KEY
- if(env.ARCHIVE_R2_BUCKET!==BUCKET||env.ARCHIVE_R2_ENDPOINT!==ENDPOINT||
-   !access||!/^[A-Za-z0-9]{16,128}$/.test(access)||
-   !secret||!/^[A-Za-z0-9+/=_-]{32,256}$/.test(secret))throw Error('Invalid private vault configuration')
- if(mode==='recover'&&(env.ARCHIVE_R2_ACCESS_KEY_ID||env.ARCHIVE_R2_SECRET_ACCESS_KEY||env.BACKUP_DATABASE_URL))throw Error('Recovery must not receive publish or database credentials')
+ if(mode==='recover'&&(env.ARCHIVE_R2_ACCESS_KEY_ID||env.ARCHIVE_R2_SECRET_ACCESS_KEY||env.BACKUP_DATABASE_URL))throw new VaultDiagnosticError('FORBIDDEN_CREDENTIALS')
+ if(env.ARCHIVE_R2_BUCKET!==BUCKET)throw new VaultDiagnosticError('BUCKET_INVALID')
+ if(env.ARCHIVE_R2_ENDPOINT!==ENDPOINT)throw new VaultDiagnosticError('ENDPOINT_INVALID')
+ if(!access)throw new VaultDiagnosticError('ACCESS_KEY_MISSING')
+ if(!/^[A-Za-z0-9]{16,128}$/.test(access))throw new VaultDiagnosticError('ACCESS_KEY_FORMAT')
+ if(!secret)throw new VaultDiagnosticError('SECRET_KEY_MISSING')
+ if(!/^[A-Za-z0-9+/=_-]{32,256}$/.test(secret))throw new VaultDiagnosticError('SECRET_KEY_FORMAT')
  return {access,secret}
 }
 function validObject(key:string){
@@ -56,7 +74,7 @@ export async function r2Vault(root:string,env:NodeJS.ProcessEnv=process.env,mode
    return (await execute('aws',['--endpoint-url',ENDPOINT,'--region','auto','--no-cli-pager',
     '--cli-connect-timeout','15','--cli-read-timeout','60','s3api',...args],
     {env:childEnv,timeout:180000,maxBuffer:64*1024})).stdout
-  }catch{throw Error('Vault S3 operation failed')}
+  }catch(error){throw new VaultDiagnosticError(classifyVaultFailure(error))}
  }
  async function head(key:string,hash:string,max:number){
   validObject(key)
@@ -106,17 +124,27 @@ export async function publishArchive(transport:ArchiveTransport,root:string,encr
  await transport.put(cipher,archiveObjectKey(digest,'reference'),referenceDigest,MAX_REFERENCE)
  return {digest,referenceDigest,dumpBytes}
 }
-export async function recoverArchive(transport:ArchiveTransport,root:string,digest:string,referenceDigest:string,key:Buffer){
+type RecoveryStage='digest_validation'|'reference_download'|'reference_integrity'|'reference_authentication'|'reference_validation'|'database_download'|'database_integrity'|'database_authentication'|'plaintext_integrity'
+export async function recoverArchive(transport:ArchiveTransport,root:string,digest:string,referenceDigest:string,key:Buffer,onStage:(stage:RecoveryStage)=>void=()=>{}){
+ onStage('digest_validation')
  if(!HASH.test(digest)||!HASH.test(referenceDigest))throw Error('Invalid archive digests')
  const cipher=join(root,'recovered-reference.obr'),plain=join(root,'recovered-reference.json')
  const dump=join(root,'recovered-database.obr'),verified=join(root,'recovered.dump')
+ onStage('reference_download')
  await transport.get(archiveObjectKey(digest,'reference'),cipher,referenceDigest,MAX_REFERENCE)
+ onStage('reference_integrity')
  await checkedFile(cipher,referenceDigest,MAX_REFERENCE)
+ onStage('reference_authentication')
  await decryptBackup(cipher,plain,key)
+ onStage('reference_validation')
  const payload=archiveReference(JSON.parse(await readFile(plain,'utf8')),digest)
+ onStage('database_download')
  await transport.get(archiveObjectKey(digest,'database'),dump,digest,MAX_DUMP)
+ onStage('database_integrity')
  if(await checkedFile(dump,digest,MAX_DUMP)!==payload.dumpBytes)throw Error('Recovered size mismatch')
+ onStage('database_authentication')
  await decryptBackup(dump,verified,key)
+ onStage('plaintext_integrity')
  if(await fileHash(verified)!==payload.plainSha256)throw Error('Recovered dump hash mismatch')
  return {verified,reference:payload.reference,capturedAt:payload.capturedAt??null}
 }

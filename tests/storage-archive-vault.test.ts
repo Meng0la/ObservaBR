@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {randomBytes} from 'node:crypto'
 import {encryptBackup,fileHash} from '../packages/scout/backup.ts'
-import {archiveObjectKey,archiveReference,fixtureVault,publishArchive,recoverArchive,vaultConfig} from '../scripts/storage/archive-vault.ts'
+import {archiveObjectKey,archiveReference,fixtureVault,publishArchive,recoverArchive,vaultConfig,classifyVaultFailure,VaultDiagnosticError} from '../scripts/storage/archive-vault.ts'
 
 test('Vault object key and destination must be segregated',()=>{
  assert.throws(()=>archiveObjectKey('../x','database'))
@@ -25,12 +25,16 @@ test('Encrypted archive and reference recover with original key; corruption/wron
   const pub=await publishArchive(transport,root,encrypted,plainHash,expected,key,capturedAt)
   await rm(dump);await rm(encrypted)
   const dir=join(root,'recover');await mkdir(dir)
-  const actual=await recoverArchive(transport,dir,pub.digest,pub.referenceDigest,key)
+  const stages:string[]=[]
+  const actual=await recoverArchive(transport,dir,pub.digest,pub.referenceDigest,key,s=>stages.push(s))
+  assert.deepEqual(stages,['digest_validation','reference_download','reference_integrity','reference_authentication','reference_validation','database_download','database_integrity','database_authentication','plaintext_integrity'])
   assert.equal(await fileHash(actual.verified),plainHash)
   assert.deepEqual(actual.reference,expected)
   assert.equal(actual.capturedAt,capturedAt)
   const wrong=join(root,'wrong');await mkdir(wrong)
-  await assert.rejects(recoverArchive(transport,wrong,pub.digest,pub.referenceDigest,randomBytes(32)))
+  let failedStage=''
+  await assert.rejects(recoverArchive(transport,wrong,pub.digest,pub.referenceDigest,randomBytes(32),s=>{failedStage=s}))
+  assert.equal(failedStage,'reference_authentication')
   const file=join(root,archiveObjectKey(pub.digest,'database').replaceAll('/','_'))
   const damaged=await readFile(file);damaged[40]^=1;await writeFile(file,damaged)
   const bad=join(root,'bad');await mkdir(bad)
@@ -68,4 +72,26 @@ test('Fixture conditional put cannot overwrite existing bytes',async()=>{
   await transport.get(key,out,hash,256)
   assert.equal(await fileHash(out),hash)
  }finally{await rm(root,{recursive:true,force:true})}
+})
+
+test('Recovery diagnostics distinguish configuration errors without secret values',()=>{
+ const base={ARCHIVE_R2_BUCKET:'observabr-archive-private',ARCHIVE_R2_ENDPOINT:'https://90ee5c1d5bb674b346a931d3bb759722.r2.cloudflarestorage.com',ARCHIVE_R2_READ_ACCESS_KEY_ID:'r'.repeat(32),ARCHIVE_R2_READ_SECRET_ACCESS_KEY:'r'.repeat(64)}
+ const cases:[NodeJS.ProcessEnv,string][]=[
+  [{...base,ARCHIVE_R2_BUCKET:''},'BUCKET_INVALID'],
+  [{...base,ARCHIVE_R2_ENDPOINT:''},'ENDPOINT_INVALID'],
+  [{...base,ARCHIVE_R2_READ_ACCESS_KEY_ID:''},'ACCESS_KEY_MISSING'],
+  [{...base,ARCHIVE_R2_READ_ACCESS_KEY_ID:'invalid private value'},'ACCESS_KEY_FORMAT'],
+  [{...base,ARCHIVE_R2_READ_SECRET_ACCESS_KEY:''},'SECRET_KEY_MISSING'],
+  [{...base,ARCHIVE_R2_READ_SECRET_ACCESS_KEY:'invalid private value'},'SECRET_KEY_FORMAT'],
+  [{...base,BACKUP_DATABASE_URL:'private'},'FORBIDDEN_CREDENTIALS']
+ ]
+ for(const [env,code] of cases)assert.throws(()=>vaultConfig(env,'recover'),(error:unknown)=>error instanceof VaultDiagnosticError&&error.message===code&&error.diagnostic===code)
+})
+test('R2 failure classification uses fixed safe codes, never raw stderr',()=>{
+ assert.equal(classifyVaultFailure({stderr:'An error occurred (403) when calling the HeadObject operation: private'}),'R2_AUTH_OR_PERMISSION')
+ assert.equal(classifyVaultFailure({stderr:'An error occurred (SignatureDoesNotMatch) when calling the GetObject operation: private'}),'R2_AUTH_OR_PERMISSION')
+ assert.equal(classifyVaultFailure({stderr:'An error occurred (404) when calling the HeadObject operation: private'}),'R2_OBJECT_NOT_FOUND')
+ assert.equal(classifyVaultFailure({stderr:'An error occurred (PreconditionFailed) when calling the GetObject operation: private'}),'R2_CONDITION_FAILED')
+ assert.equal(classifyVaultFailure({code:'ENOENT'}),'R2_CLIENT_UNAVAILABLE')
+ assert.equal(classifyVaultFailure({stderr:'arbitrary secret value'}),'R2_REQUEST_FAILED')
 })
