@@ -83,7 +83,7 @@ function recordsTable(rows) {
     name.append(el('div',{},link(r.title,href),el('small',{},people?'Câmara dos Deputados · ID '+r.id:singular[r.kind])))
     const row=el('tr',{},el('td',{},name))
     if(people) row.append(el('td',{},r.data?.party||'Indisponível'),el('td',{class:'mono'},r.data?.uf||'—'))
-    else row.append(el('td',{class:'mono numeric'},financial?currency(r.amount):brDate(r.date)))
+    else row.append(el('td',{class:'mono numeric'},financial?(r.financial_status==='pending'?'Em conciliação':currency(r.amount)):brDate(r.date)))
     row.append(el('td',{},detail(r)))
     body.append(row)
   })
@@ -212,7 +212,7 @@ async function listings(path,kind,params,signal) {
   const summary=kind==='politician'?await read('/api/summary',signal):null
   if(signal.aborted)return
   main.replaceChildren(intro(title,params.has('voteId')?'Votos individuais publicados para a votação '+params.get('voteId'):kind==='politician'?'Deputados federais presentes no índice da Câmara dos Deputados.':'Registros documentados · cobertura parcial.'),filters(kind,params,path,summary?.parties||[]),box)
-  if(kind==='expense')box.before(el('p',{class:'coverage-note'},'Conciliação pendente. Os valores apresentados correspondem aos lançamentos indexados.'))
+  if(kind==='expense')box.before(el('p',{class:'coverage-note'},'Cobertura parcial. Valores divergentes não conciliados são omitidos dos totais; o valor original permanece no detalhe.'))
   box.replaceChildren(await results(kind,null,params,path,signal))
 }
 async function profile(path,id,tab,params,signal) {
@@ -244,8 +244,16 @@ async function profile(path,id,tab,params,signal) {
     content.append(filters(tab,params,path),await results(tab,id,params,path,signal))
     if(tab==='expense'){
       const chart=el('div')
-      main.append(el('p',{class:'coverage-note'},'Histórico parcial. A conciliação das despesas permanece pendente. Os valores refletem os registros indexados.'),panel('Despesas líquidas por mês · histórico indexado',chart))
-      try{await drawHistory(chart,await read('/api/history/'+encodeURIComponent(id),signal),signal)}
+      main.append(el('p',{class:'coverage-note'},'Histórico parcial: soma dos valores conciliados ou coerentes com a API. Divergências pendentes não entram na soma; não representa o total oficial do mandato.'),panel('Despesas líquidas por mês · histórico indexado',chart))
+      try{
+        const history=await read('/api/history/'+encodeURIComponent(id),signal)
+        if(signal.aborted)return
+        const pending=history.reduce((sum,row)=>sum+Number(row.pending||0),0)
+        const known=history.filter(row=>row.amount!==null&&row.amount!==undefined)
+        if(known.length)await drawHistory(chart,known,signal)
+        else chart.replaceChildren(empty('Nenhum valor líquido disponível após a verificação financeira.'))
+        if(!signal.aborted&&pending)chart.prepend(el('p',{class:'coverage-note'},pending+' lançamento(s) pendente(s) não incluído(s) na soma. Meses sem valores disponíveis não aparecem no gráfico.'))
+      }
       catch{if(!signal.aborted)chart.replaceChildren(empty('Histórico indisponível.'))}
     }
   }
@@ -257,7 +265,12 @@ async function record(kind,id,signal) {
   for(const [key,value] of Object.entries(item.data||{})){
     if(value!=null&&fieldNames[key]&&['number','string'].includes(typeof value)) dl.append(el('dt',{},fieldNames[key]),el('dd',{},String(value)))
   }
-  if(item.amount!=null)dl.append(el('dt',{},'Valor líquido'),el('dd',{},currency(item.amount)))
+  if(kind==='expense'){
+    dl.append(el('dt',{},'Valor líquido publicado'),el('dd',{},item.financial_status==='pending'?'Em conciliação':currency(item.amount)))
+    dl.append(el('dt',{},'Valor original da API'),el('dd',{},item.raw_amount==null?'Indisponível':currency(item.raw_amount)))
+    dl.append(el('dt',{},'Conciliação'),el('dd',{},({verified:'Conferido no arquivo anual da CEAP',source_consistent:'Coerente com os componentes da API; não conciliado com o CSV',pending:'Divergência pendente'})[item.financial_status]||'Indisponível'))
+    if(item.data?.ceap?.sourceUrl)dl.append(el('dt',{},'Arquivo de conciliação'),el('dd',{},item.data.ceap.sourceUrl))
+  }else if(item.amount!=null)dl.append(el('dt',{},'Valor líquido'),el('dd',{},currency(item.amount)))
   dl.append(el('dt',{},'Data'),el('dd',{},brDate(item.date)))
   main.replaceChildren(intro(item.title,singular[kind]||'Registro',detail(item)),panel('Registro oficial',dl))
   if(kind==='proposal'&&item.data.detailPending){

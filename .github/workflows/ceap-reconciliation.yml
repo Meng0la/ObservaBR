@@ -1,0 +1,45 @@
+name: Conciliação financeira CEAP
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Dry-run ou aplicar somente correspondências confirmadas
+        type: choice
+        options: [dry-run, apply]
+        default: dry-run
+      years:
+        description: Anos de competência (separados por vírgulas)
+        default: '2025,2026'
+  schedule:
+    - cron: '37 3 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: scout-production
+  cancel-in-progress: false
+jobs:
+  reconcile:
+    if: github.event_name == 'workflow_dispatch' || vars.OBSERVABR_CEAP_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.22.3
+          cache: npm
+      - run: npm ci --omit=dev --no-audit --no-fund
+      - name: Conciliar com os arquivos anuais oficiais
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$MODE" in dry-run|apply) ;; *) echo "Modo inválido" >&2; exit 1 ;; esac
+          args=()
+          if [ -n "$YEARS" ]; then args+=("--years=$YEARS"); fi
+          if [ "$MODE" = apply ]; then args+=(--apply); fi
+          node scripts/reconcile-ceap.ts "${args[@]}"
+        env:
+          DATABASE_URL: ${{ secrets.OBSERVABR_SCOUT_DATABASE_URL }}
+          NODE_EXTRA_CA_CERTS: ${{ github.workspace }}/infrastructure/certs/supabase-prod-ca-2021.crt
+          MODE: ${{ github.event_name == 'schedule' && 'apply' || inputs.mode }}
+          YEARS: ${{ inputs.years }}

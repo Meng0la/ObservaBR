@@ -12,6 +12,7 @@ import {coverage} from '../../packages/database/coverage.ts'
 
 const kinds=z.enum(['politician','expense','proposal','vote','ballot'])
 const id=z.string().trim().min(1).max(250)
+// ORDER BY amount resolves to the SELECT output alias (effectiveAmount).
 const sortFields={
   'name-asc':'lower(unaccent(title)) asc nulls last',
   'name-desc':'lower(unaccent(title)) desc nulls last',
@@ -27,9 +28,14 @@ const search=z.object({
   party:z.string().trim().min(1).max(80).optional(),sort:sort.optional(),
   page:z.coerce.number().int().min(1).max(40000).default(1),format:z.enum(['json','csv']).optional()
 }).refine(v=>!v.from||!v.to||v.from<=v.to)
-const fields='kind,id,owner,title,to_char(date,\'YYYY-MM-DD\') as date,amount,data,source_url,api_url,sha256,collected_at,verified_at,field,collector_version'
+// Keep raw accounting values in the index; publish confirmed corrections separately.
+const ceapConsistent=`case when data->>'gross' ~ '^-?[0-9]+([.][0-9]{1,2})?$' and data->>'withheld' ~ '^-?[0-9]+([.][0-9]{1,2})?$' then amount=(data->>'gross')::numeric-(data->>'withheld')::numeric else false end`
+const ceapVerified=`data->'ceap'->>'status'='verified' and data->'ceap'->>'rule'='ceap-csv-v1' and data->'ceap'->>'normalizedNet' ~ '^-?[0-9]+([.][0-9]{1,2})?$' and case when data->'ceap'->>'rawNet' ~ '^-?[0-9]+([.][0-9]{1,2})?$' then amount=(data->'ceap'->>'rawNet')::numeric else false end`
+const effectiveAmount=`case when kind<>'expense' then amount when ${ceapVerified} then (data->'ceap'->>'normalizedNet')::numeric when (${ceapConsistent}) then amount else null end`
+const financialStatus=`case when kind<>'expense' then null when ${ceapVerified} then 'verified' when (${ceapConsistent}) then 'source_consistent' else 'pending' end`
+const fields=`kind,id,owner,title,to_char(date,'YYYY-MM-DD') as date,${effectiveAmount} as amount,amount as raw_amount,${financialStatus} as financial_status,data,source_url,api_url,sha256,collected_at,verified_at,field,collector_version`
 export function csv(rows:Record<string,unknown>[]) {
-  const keys=['kind','id','owner','title','date','amount','source_url','api_url','sha256','collected_at','verified_at','field','collector_version']
+  const keys=['kind','id','owner','title','date','amount','raw_amount','financial_status','source_url','api_url','sha256','collected_at','verified_at','field','collector_version']
   const cell=(v:unknown)=>{
     const s=v instanceof Date?v.toISOString():String(v??'')
     return '"'+(/^[\s]*[=+@-]/.test(s)?"'":'')+s.replaceAll('"','""')+'"'
@@ -139,8 +145,8 @@ export async function app(db:pg.Pool) {
   })
   api.get('/api/history/:owner',async(req)=>{
     const p=z.object({owner:id}).parse(req.params)
-    return (await db.query(`select to_char(make_date((data->>'year')::int,(data->>'month')::int,1),'YYYY-MM') as month,sum(amount) as amount
-      from records where kind='expense' and owner=$1 and amount is not null and data->>'month' is not null and data->>'year' is not null group by 1 order by 1`,[p.owner])).rows
+    return (await db.query(`select to_char(make_date((data->>'year')::int,(data->>'month')::int,1),'YYYY-MM') as month,sum(${effectiveAmount}) as amount,count(*) filter(where (${effectiveAmount}) is null)::int as pending
+      from records where kind='expense' and owner=$1 and data->>'month' is not null and data->>'year' is not null group by 1 order by 1`,[p.owner])).rows
   })
   api.post('/api/requests',{config:{rateLimit:{max:3,timeWindow:'1 hour'}}},async(req,reply)=>{
     const {name}=z.object({name:z.string().trim().min(3).max(100).regex(/^[\p{L}\p{M} '\-]+$/u)}).strict().parse(req.body)

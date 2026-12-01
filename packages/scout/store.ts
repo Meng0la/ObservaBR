@@ -41,7 +41,19 @@ export async function persist(db:pg.PoolClient, key:string, task:Task, page:Page
       await db.query(`insert into records(kind,id,owner,title,date,amount,data,source_url,api_url,field,sha256,search_text)
         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,lower(unaccent($12)))
         on conflict(kind,id) do update set owner=excluded.owner,title=excluded.title,date=excluded.date,
-        amount=excluded.amount,data=excluded.data,source_url=excluded.source_url,api_url=excluded.api_url,
+        amount=excluded.amount,data=excluded.data || case when records.kind='expense'
+          and records.data ? 'ceap' and records.amount is not distinct from excluded.amount
+          and records.owner is not distinct from excluded.owner
+          and records.title is not distinct from excluded.title
+          and records.source_url is not distinct from excluded.source_url
+          and records.date is not distinct from excluded.date
+          and records.data->'gross' is not distinct from excluded.data->'gross'
+          and records.data->'withheld' is not distinct from excluded.data->'withheld'
+          and records.data->'documentId' is not distinct from excluded.data->'documentId'
+          and records.data->'year' is not distinct from excluded.data->'year'
+          and records.data->'month' is not distinct from excluded.data->'month'
+          then jsonb_build_object('ceap',records.data->'ceap') else '{}'::jsonb end,
+        source_url=excluded.source_url,api_url=excluded.api_url,
         field=excluded.field,sha256=excluded.sha256,verified_at=now(),search_text=excluded.search_text,
         collected_at=case when (records.sha256,records.api_url) is distinct from (excluded.sha256,excluded.api_url) then now() else records.collected_at end
         where not(records.kind='vote' and exists(select 1 from entity_contexts c where c.kind=records.kind and c.external_id=records.id))
