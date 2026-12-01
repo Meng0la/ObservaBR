@@ -9,7 +9,7 @@ import {randomBytes} from 'node:crypto'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
 import {encryptBackup,decryptBackup,fileHash} from '../../packages/scout/backup.ts'
-import {r2Vault,fixtureVault,vaultKey,publishArchive,recoverArchive,vaultConfig} from './archive-vault.ts'
+import {r2Vault,fixtureVault,vaultKey,publishArchive,recoverArchive,vaultConfig,VaultDiagnosticError} from './archive-vault.ts'
 
 const execute=promisify(execFile)
 const IMAGE='postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7'
@@ -114,18 +114,33 @@ async function restoreVerified(root:string,verified:string,before:string[]){
  }
 }
 async function recoverOnly(){
- if(process.env.ARCHIVE_CONFIRM!=='archive-recover')throw Error('Explicit recovery confirmation required')
  const started=performance.now()
- vaultConfig(process.env,'recover')
- const key=vaultKey(process.env.ARCHIVE_KEY_HEX)
- const root=await mkdtemp(join(tmpdir(),'observabr-vault-recover-'))
+ let stage='confirmation',root='',key:Buffer|undefined
  try{
+  if(process.env.ARCHIVE_CONFIRM!=='archive-recover')throw Error('Explicit recovery confirmation required')
+  stage='vault_configuration'
+  vaultConfig(process.env,'recover')
+  stage='encryption_key_format'
+  key=vaultKey(process.env.ARCHIVE_KEY_HEX)
+  const digest=process.env.ARCHIVE_DIGEST||'',referenceDigest=process.env.ARCHIVE_REFERENCE_DIGEST||''
+  stage='digest_format'
+  if(!/^[a-f0-9]{64}$/.test(digest))throw Error('Invalid digest')
+  stage='reference_digest_format'
+  if(!/^[a-f0-9]{64}$/.test(referenceDigest))throw Error('Invalid reference digest')
+  stage='temporary_directory'
+  root=await mkdtemp(join(tmpdir(),'observabr-vault-recover-'))
+  stage='vault_transport'
   const transport=await r2Vault(root,process.env,'recover')
-  const recovered=await recoverArchive(transport,root,process.env.ARCHIVE_DIGEST||'',process.env.ARCHIVE_REFERENCE_DIGEST||'',key)
+  const recovered=await recoverArchive(transport,root,digest,referenceDigest,key,value=>{stage=value})
+  stage='isolated_restore'
   const total=await restoreVerified(root,recovered.verified,recovered.reference)
   const age=recovered.capturedAt===null?null:Math.round((Date.now()-Date.parse(recovered.capturedAt))/1000)
   console.log('ARCHIVE_VAULT_RECOVERY_OK tables='+TABLES.length+' rows='+total+' recoverySeconds='+Math.ceil((performance.now()-started)/1000)+' snapshotAgeSeconds='+(age===null||age<0?'unknown':age))
- }finally{key.fill(0);await rm(root,{recursive:true,force:true})}
+ }catch(error){
+  const code=error instanceof VaultDiagnosticError?error.diagnostic:'FAILED'
+  console.error('ARCHIVE_VAULT_RECOVERY_FAILED stage='+stage+' code='+code)
+  process.exitCode=1
+ }finally{key?.fill(0);if(root)await rm(root,{recursive:true,force:true})}
 }
 async function main(){
  const mode=process.env.ARCHIVE_MODE||''
