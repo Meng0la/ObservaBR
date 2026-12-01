@@ -35,6 +35,9 @@ const effectiveAmount=`case when kind<>'expense' then amount when ${ceapVerified
 const financialStatus=`case when kind<>'expense' then null when ${ceapVerified} then 'verified' when (${ceapConsistent}) then 'source_consistent' else 'pending' end`
 const fields=`kind,id,owner,title,to_char(date,'YYYY-MM-DD') as date,${effectiveAmount} as amount,amount as raw_amount,${financialStatus} as financial_status,data,source_url,api_url,sha256,collected_at,verified_at,field,collector_version`
 
+export const summaryCountsSql=`select kind,count(distinct case when kind='proposal' then coalesce(data->>'proposalId',id) else id end)::int as n,
+        count(owner)::int as links,max(verified_at) as last,
+        to_char(min(date),'YYYY-MM-DD') as "from",to_char(max(date),'YYYY-MM-DD') as "to" from records group by kind order by kind`
 export function expenseHistorySql(ownerScoped:boolean){
   return `select ${ownerScoped?'':'owner,'}to_char(make_date((data->>'year')::int,(data->>'month')::int,1),'YYYY-MM') as month,sum(${effectiveAmount}) as amount,count(*) filter(where (${effectiveAmount}) is null)::int as pending
       from records where kind='expense' and ${ownerScoped?'owner=$1':'owner is not null'} and data->>'month' is not null and data->>'year' is not null group by ${ownerScoped?'1':'1,2'} order by ${ownerScoped?'1':'1,2'}`
@@ -93,9 +96,7 @@ export async function app(db:pg.Pool) {
   })
   api.get('/api/summary',async()=>{
     const [counts,states,jobs,coverage,parties]=await Promise.all([
-      db.query(`select kind,count(distinct case when kind='proposal' then coalesce(data->>'proposalId',id) else id end)::int as n,
-        count(owner)::int as links,max(verified_at) as last,
-        to_char(min(date),'YYYY-MM-DD') as "from",to_char(max(date),'YYYY-MM-DD') as "to" from records group by kind order by kind`),
+      db.query(summaryCountsSql),
       db.query("select data->>'uf' as uf,count(*)::int as count from records where kind='politician' and data->>'uf' is not null group by 1 order by 1"),
       db.query("select kind,status,updated_at,task->>'year' as year,page from collection_jobs where status<>'queued' order by updated_at desc limit 20"),
       db.query(`select kind,count(*) filter(where status='done')::int as done,
