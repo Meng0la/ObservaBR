@@ -153,7 +153,12 @@ def parity(input_dir, catalog, recovered, root):
         query_ms=round((time.perf_counter()-started)*1000,2)
         check(len(histories)>0 and expected_rows==catalog["rows"],"history aggregation mismatch")
     stage("catalog_rebuild")
+    verify_recovered_catalog(catalog,recovered,root)
+    return {"rows":expected_rows,"partitions":len(months),"pending":catalog["pending"],"historyGroups":len(histories),"duckdbHistoryMs":query_ms}
+
+def verify_recovered_catalog(catalog,recovered,root):
     # Reconstruct the entire catalog from recovered objects and validate global uniqueness, sums and types.
+    months=catalog["months"]
     report={"coverage":COVERAGE,"months":[{"year":m["year"],"month":m["month"],"rows":m["rows"],"pending":m["pending"],
             "parquetBytes":m["parquetBytes"],"parquetSha256":m["parquetSha256"],"objectKey":m["parquetKey"]} for m in months],
             "partitions":catalog["partitions"],"rows":catalog["rows"],"pending":catalog["pending"],
@@ -163,7 +168,42 @@ def parity(input_dir, catalog, recovered, root):
     verified=root/"reconstructed.json"
     reconstructed=create_catalog(report_path,recovered,verified)
     check(reconstructed==catalog,"reconstructed catalog mismatch")
-    return {"rows":expected_rows,"partitions":len(months),"pending":catalog["pending"],"historyGroups":len(histories),"duckdbHistoryMs":query_ms}
+
+
+def recover_catalog(config,client,root):
+    digest=config[-1]
+    catalog_path=root/"catalog.json"
+    stage("catalog_fetch")
+    fetch(config,client,f"catalogs/v1/camara/expense/sha256={digest}/catalog.json",digest,128*1024,catalog_path)
+    stage("catalog_decode")
+    catalog=json.loads(catalog_path.read_text())
+    months=catalog["months"]
+    check(isinstance(months,list) and 0<len(months)==catalog["partitions"]<=48,"invalid catalog partitions")
+    check(type(catalog["rows"]) is int and 0<catalog["rows"]<=50000,"catalog row budget")
+    recovered=root/"recovered"
+    recovered.mkdir(mode=0o700)
+    total=0
+    for m in months:
+        stage("partition_plan")
+        year,month=m["year"],m["month"]
+        check(type(year) is int and 2023<=year<=2026 and type(month) is int and 1<=month<=12,"invalid scope")
+        scope=f"{year}-{month:02d}"
+        phash=m["parquetSha256"]
+        check(isinstance(phash,str) and HASH.fullmatch(phash),"invalid Parquet hash")
+        prefix=f"pilot/v1/camara/expense/year={year}/month={month:02d}/sha256={phash}"
+        check(m["parquetKey"]==prefix+"/expenses.parquet" and m["manifestKey"]==prefix+"/manifest.json","key outside catalog scope")
+        pb,mb=m["parquetBytes"],m["manifestBytes"]
+        check(type(pb) is int and 0<pb<=5*1024*1024 and type(mb) is int and 0<mb<=16384,"object budget")
+        total+=pb+mb
+        check(total<=MAX_BYTES+48*16384,"batch byte budget")
+        directory=recovered/scope
+        directory.mkdir(mode=0o700)
+        stage("parquet_fetch")
+        fetch(config,client,m["parquetKey"],phash,pb,directory/"expenses.parquet",pb)
+        stage("manifest_fetch")
+        fetch(config,client,m["manifestKey"],m["manifestSha256"],mb,directory/"manifest.json",mb)
+    return catalog,recovered,total+catalog_path.stat().st_size
+
 
 def run(input_dir):
     started=time.perf_counter()
@@ -171,43 +211,17 @@ def run(input_dir):
     config=configuration(os.environ)
     digest=config[-1]
     client=reader_client(config)
-    with tempfile.TemporaryDirectory(prefix="observabr-r2-shadow-") as tmp:
-        root=Path(tmp)
-        catalog_path=root/"catalog.json"
-        stage("catalog_fetch")
-        fetch(config,client,f"catalogs/v1/camara/expense/sha256={digest}/catalog.json",digest,128*1024,catalog_path)
-        stage("catalog_decode")
-        catalog=json.loads(catalog_path.read_text())
-        months=catalog["months"]
-        check(isinstance(months,list) and 0<len(months)==catalog["partitions"]<=48,"invalid catalog partitions")
-        check(type(catalog["rows"]) is int and 0<catalog["rows"]<=50000,"catalog row budget")
-        recovered=root/"recovered"
-        recovered.mkdir(mode=0o700)
-        total=0
-        for m in months:
-            stage("partition_plan")
-            year,month=m["year"],m["month"]
-            check(type(year) is int and 2023<=year<=2026 and type(month) is int and 1<=month<=12,"invalid scope")
-            scope=f"{year}-{month:02d}"
-            phash=m["parquetSha256"]
-            check(isinstance(phash,str) and HASH.fullmatch(phash),"invalid Parquet hash")
-            prefix=f"pilot/v1/camara/expense/year={year}/month={month:02d}/sha256={phash}"
-            check(m["parquetKey"]==prefix+"/expenses.parquet" and m["manifestKey"]==prefix+"/manifest.json","key outside catalog scope")
-            pb,mb=m["parquetBytes"],m["manifestBytes"]
-            check(type(pb) is int and 0<pb<=5*1024*1024 and type(mb) is int and 0<mb<=16384,"object budget")
-            total+=pb+mb
-            check(total<=MAX_BYTES+48*16384,"batch byte budget")
-            directory=recovered/scope
-            directory.mkdir(mode=0o700)
-            stage("parquet_fetch")
-            fetch(config,client,m["parquetKey"],phash,pb,directory/"expenses.parquet",pb)
-            stage("manifest_fetch")
-            fetch(config,client,m["manifestKey"],m["manifestSha256"],mb,directory/"manifest.json",mb)
-        stage("snapshot_compare")
-        metrics=parity(input_dir,catalog,recovered,root)
-        metrics.update({"catalogSha256":digest,"downloadBytes":total+catalog_path.stat().st_size,
-                        "elapsedMs":round((time.perf_counter()-started)*1000),"pythonPeakRssKiB":resource.getrusage(resource.RUSAGE_SELF).ru_maxrss})
-        print("R2_SHADOW_OK "+json.dumps(metrics,separators=(",",":")))
+    try:
+        with tempfile.TemporaryDirectory(prefix="observabr-r2-shadow-") as tmp:
+            root=Path(tmp)
+            catalog,recovered,download_bytes=recover_catalog(config,client,root)
+            stage("snapshot_compare")
+            metrics=parity(input_dir,catalog,recovered,root)
+            metrics.update({"catalogSha256":digest,"downloadBytes":download_bytes,
+                            "elapsedMs":round((time.perf_counter()-started)*1000),"pythonPeakRssKiB":resource.getrusage(resource.RUSAGE_SELF).ru_maxrss})
+            print("R2_SHADOW_OK "+json.dumps(metrics,separators=(",",":")))
+    finally:
+        client.close()
 
 def self_test():
     from expense_parquet import create_parquet
