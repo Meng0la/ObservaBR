@@ -27,4 +27,4 @@ jobs:
 
       - run: docker run --rm --network none --env PYTHONPATH=/opt/observabr-storage --entrypoint /usr/bin/python3 observabr-shadow:test scripts/storage/expense_cache.py --self-test
 
-      - run: docker run --rm --network none --env PYTHONPATH=/opt/observabr-storage --entrypoint /usr/bin/python3 observabr-shadow:test scripts/storage/hybrid_history.py --self-test
+      - run: docker run --rm --network none --memory 512m --memory-swap 512m --cpus 1 --env PYTHONPATH=/opt/observabr-storage --entrypoint /usr/bin/python3 observabr-shadow:test scripts/storage/hybrid_history.py --self-test
