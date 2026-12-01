@@ -1,0 +1,53 @@
+name: Ensaio de arquivamento real
+on:
+  pull_request:
+    paths:
+      - 'scripts/storage/archive*'
+      - 'tests/storage-archive.test.ts'
+      - 'packages/scout/backup.ts'
+      - 'supabase/migrations/**'
+      - '.github/workflows/storage-archive-real.yml'
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Digite restore-readonly para autorizar leitura e restauração efêmera
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: archive-restore-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.22.3
+      - run: npm ci --omit=dev --no-audit --no-fund
+      - run: bash scripts/storage/archive-real-fixture.sh
+  live:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.confirm == 'restore-readonly'
+    needs: fixture
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: archive-restore
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.22.3
+      - run: npm ci --omit=dev --no-audit --no-fund
+      - name: Capturar snapshot somente leitura e restaurar em container isolado
+        env:
+          ARCHIVE_MODE: live
+          ARCHIVE_CONFIRM: restore-readonly
+          BACKUP_DATABASE_URL: ${{ secrets.OBSERVABR_ARCHIVE_DATABASE_URL }}
+        run: node scripts/storage/archive-real.ts
