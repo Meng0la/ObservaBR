@@ -9,7 +9,7 @@ export function shadowEnabled(env:NodeJS.ProcessEnv=process.env){
  return env.R2_SHADOW_ENABLED==='true'
 }
 const diagnosticStages=new Set(['configuration','catalog_fetch','catalog_decode','partition_plan','parquet_fetch','manifest_fetch','snapshot_compare','duckdb_history','catalog_rebuild'])
-const diagnosticCodes=new Set(['CONFIG_ENDPOINT_BUCKET_REGION','CONFIG_READER_FORMAT','CONFIG_CATALOG_HASH','CURL_TIMEOUT','CURL_EXECUTION','HTTP_ACCESS_DENIED','HTTP_NOT_FOUND','HTTP_RATE_LIMIT','HTTP_UPSTREAM','CURL_DNS','CURL_CONNECT','CURL_TLS','CURL_SIZE_LIMIT','CURL_OTHER','HTTP_UNEXPECTED_STATUS','OBJECT_SIZE_MISMATCH','OBJECT_HASH_MISMATCH','SNAPSHOT_PARTITION_COUNT','SNAPSHOT_SCOPE_MISMATCH','SNAPSHOT_HASH_CHANGED','SNAPSHOT_ROW_COUNT','ROW_PARITY_MISMATCH','STAGE_FAILED'])
+const diagnosticCodes=new Set(['CONFIG_ENDPOINT_BUCKET_REGION','CONFIG_READER_FORMAT','CONFIG_CATALOG_HASH','SDK_TIMEOUT','SDK_TLS','SDK_CONNECT','SDK_TRANSPORT','SDK_REQUEST_SCOPE','SDK_SIGNATURE_MISMATCH','SDK_INVALID_CREDENTIAL','HTTP_BAD_REQUEST','HTTP_ACCESS_DENIED','HTTP_NOT_FOUND','HTTP_RATE_LIMIT','HTTP_UPSTREAM','HTTP_UNEXPECTED_STATUS','OBJECT_SIZE_MISMATCH','OBJECT_HASH_MISMATCH','SNAPSHOT_PARTITION_COUNT','SNAPSHOT_SCOPE_MISMATCH','SNAPSHOT_HASH_CHANGED','SNAPSHOT_ROW_COUNT','ROW_PARITY_MISMATCH','STAGE_FAILED'])
 export function parseShadowFailure(stderr:unknown){
  if(typeof stderr!=='string')return undefined
  const lines=stderr.split('\n').filter(l=>l.startsWith('R2_SHADOW_FAILURE '))
@@ -32,7 +32,7 @@ export async function runStorageShadow(log:FastifyBaseLogger,env:NodeJS.ProcessE
   await execute(process.execPath,['scripts/storage/export-expense-batch.ts'],{env:dbEnv,timeout:120000,maxBuffer:16384})
   log.info({stage:'snapshot_export',elapsedMs:Math.round(performance.now()-started)},'R2_SHADOW_STAGE_OK')
   stage='r2_reader'
-  const readEnv={PATH:'/usr/bin:/bin',LANG:'C.UTF-8',PYTHONPATH:'/opt/observabr-storage',
+  const readEnv={PATH:'/usr/bin:/bin',LANG:'C.UTF-8',PYTHONPATH:'/opt/observabr-storage',AWS_CONFIG_FILE:'/dev/null',AWS_SHARED_CREDENTIALS_FILE:'/dev/null',AWS_EC2_METADATA_DISABLED:'true',
    R2_ENDPOINT:env.R2_ENDPOINT,R2_BUCKET:env.R2_BUCKET,R2_REGION:env.R2_REGION,
    R2_ACCESS_KEY_ID:env.R2_ACCESS_KEY_ID,R2_SECRET_ACCESS_KEY:env.R2_SECRET_ACCESS_KEY,R2_CATALOG_SHA256:env.R2_CATALOG_SHA256}
   const result=await execute('/usr/bin/python3',['scripts/storage/shadow_read.py','--input',input],{env:readEnv,timeout:240000,maxBuffer:16384})

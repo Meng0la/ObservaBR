@@ -4,7 +4,7 @@ import json
 import os
 import re
 import resource
-import subprocess
+import io
 import sys
 import tempfile
 import time
@@ -12,6 +12,9 @@ from decimal import Decimal
 from pathlib import Path
 from urllib.parse import quote
 import duckdb
+import boto3
+from botocore.config import Config
+from botocore.exceptions import ClientError, ConnectTimeoutError, ReadTimeoutError, EndpointConnectionError, ConnectionClosedError, SSLError, BotoCoreError
 from expense_parquet import COLUMNS, NAMES, HASH, check, sha, normalize
 from expense_catalog import create_catalog, COVERAGE
 
@@ -45,37 +48,72 @@ def configuration(env):
     require(HASH.fullmatch(digest),"CONFIG_CATALOG_HASH")
     return endpoint,bucket,access,secret,digest
 
-def fetch(config, key, digest, max_bytes, dest, expected_size=None):
+def reader_client(config):
     endpoint,bucket,access,secret,_=config
+    # Explicit credentials, region, endpoint, TLS and no proxy or ambient AWS configuration.
+    return boto3.client("s3",endpoint_url=endpoint,region_name="auto",
+        aws_access_key_id=access,aws_secret_access_key=secret,
+        verify="/etc/ssl/certs/ca-certificates.crt",
+        config=Config(signature_version="s3v4",s3={"addressing_style":"path"},
+                      retries={"total_max_attempts":1,"mode":"standard"},
+                      connect_timeout=5,read_timeout=12,proxies={}))
+
+def guard_request(request, expected):
+    # Botocore may otherwise re-resolve a bucket after a region/endpoint redirect.
+    require(request.method=="GET" and request.url==expected,"SDK_REQUEST_SCOPE")
+
+def fetch(config, client, key, digest, max_bytes, dest, expected_size=None):
+    endpoint,bucket,_,_,_=config
     check(SAFE_KEY.fullmatch(key) and HASH.fullmatch(digest) and 0<max_bytes<=5*1024*1024,"invalid download scope")
-    url=endpoint+"/"+bucket+"/"+quote(key,safe="/")
-    # curl's built-in SigV4 signer. Credentials passed via stdin, never argv/logs.
-    credentials='user = "'+access+':'+secret+'"\n'
-    args=["/usr/bin/curl","--disable","--config","-","--aws-sigv4","aws:amz:auto:s3",
-          "--proto","=https","--noproxy","*","--path-as-is","--fail","--silent",
-          "--connect-timeout","5","--max-time","12","--max-filesize",str(max_bytes),"--output",str(dest),"--write-out","%{http_code}",url]
+    expected=endpoint+"/"+bucket+"/"+quote(key,safe="/")
+    event="before-send.s3.GetObject"
+    def guard(request, **kwargs):
+        guard_request(request,expected)
+    client.meta.events.register(event,guard,unique_id="observabr-r2-get-scope")
+    body=None
     try:
-        result=subprocess.run(args,input=credentials,text=True,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=15,env={"PATH":"/usr/bin:/bin","LANG":"C"})
-    except subprocess.TimeoutExpired:
-        raise ShadowFailure("CURL_TIMEOUT") from None
-    except OSError:
-        raise ShadowFailure("CURL_EXECUTION") from None
-    # No raw curl output or server response body enters the application log.
-    if result.stdout in ("401","403"):
-        raise ShadowFailure("HTTP_ACCESS_DENIED")
-    if result.stdout=="404":
-        raise ShadowFailure("HTTP_NOT_FOUND")
-    if result.stdout=="429":
-        raise ShadowFailure("HTTP_RATE_LIMIT")
-    if re.fullmatch(r"5[0-9]{2}",result.stdout):
-        raise ShadowFailure("HTTP_UPSTREAM")
-    if result.returncode:
-        code={5:"CURL_DNS",6:"CURL_DNS",7:"CURL_CONNECT",28:"CURL_TIMEOUT",35:"CURL_TLS",60:"CURL_TLS",63:"CURL_SIZE_LIMIT"}.get(result.returncode,"CURL_OTHER")
-        raise ShadowFailure(code)
-    require(result.stdout=="200","HTTP_UNEXPECTED_STATUS")
-    size=dest.stat().st_size
-    require(0<size<=max_bytes and (expected_size is None or expected_size==size),"OBJECT_SIZE_MISMATCH")
-    require(sha(dest.read_bytes())==digest,"OBJECT_HASH_MISMATCH")
+        result=client.get_object(Bucket=bucket,Key=key)
+        body=result["Body"]
+        require(result.get("ResponseMetadata",{}).get("HTTPStatusCode")==200,"HTTP_UNEXPECTED_STATUS")
+        size=result.get("ContentLength")
+        require(type(size) is int and 0<size<=max_bytes and (expected_size is None or expected_size==size),"OBJECT_SIZE_MISMATCH")
+        raw=body.read(max_bytes+1)
+        require(len(raw)==size and len(raw)<=max_bytes,"OBJECT_SIZE_MISMATCH")
+        require(sha(raw)==digest,"OBJECT_HASH_MISMATCH")
+        with dest.open("xb") as output:
+            output.write(raw)
+    except ClientError as exc:
+        code=exc.response.get("Error",{}).get("Code")
+        status=exc.response.get("ResponseMetadata",{}).get("HTTPStatusCode")
+        if code=="SignatureDoesNotMatch":
+            reason="SDK_SIGNATURE_MISMATCH"
+        elif code in ("InvalidAccessKeyId","InvalidToken","ExpiredToken"):
+            reason="SDK_INVALID_CREDENTIAL"
+        elif status in (401,403):
+            reason="HTTP_ACCESS_DENIED"
+        elif status==404:
+            reason="HTTP_NOT_FOUND"
+        elif status==429:
+            reason="HTTP_RATE_LIMIT"
+        elif isinstance(status,int) and 500<=status<=599:
+            reason="HTTP_UPSTREAM"
+        elif status==400:
+            reason="HTTP_BAD_REQUEST"
+        else:
+            reason="HTTP_UNEXPECTED_STATUS"
+        raise ShadowFailure(reason) from None
+    except (ConnectTimeoutError,ReadTimeoutError):
+        raise ShadowFailure("SDK_TIMEOUT") from None
+    except SSLError:
+        raise ShadowFailure("SDK_TLS") from None
+    except (EndpointConnectionError,ConnectionClosedError):
+        raise ShadowFailure("SDK_CONNECT") from None
+    except BotoCoreError:
+        raise ShadowFailure("SDK_TRANSPORT") from None
+    finally:
+        if body is not None:
+            body.close()
+        client.meta.events.unregister(event,unique_id="observabr-r2-get-scope")
 
 def parity(input_dir, catalog, recovered, root):
     check(catalog["schemaVersion"]==1 and catalog["dataset"]=="camara/expense" and catalog["coverage"]==COVERAGE
@@ -132,11 +170,12 @@ def run(input_dir):
     stage("configuration")
     config=configuration(os.environ)
     digest=config[-1]
+    client=reader_client(config)
     with tempfile.TemporaryDirectory(prefix="observabr-r2-shadow-") as tmp:
         root=Path(tmp)
         catalog_path=root/"catalog.json"
         stage("catalog_fetch")
-        fetch(config,f"catalogs/v1/camara/expense/sha256={digest}/catalog.json",digest,128*1024,catalog_path)
+        fetch(config,client,f"catalogs/v1/camara/expense/sha256={digest}/catalog.json",digest,128*1024,catalog_path)
         stage("catalog_decode")
         catalog=json.loads(catalog_path.read_text())
         months=catalog["months"]
@@ -161,9 +200,9 @@ def run(input_dir):
             directory=recovered/scope
             directory.mkdir(mode=0o700)
             stage("parquet_fetch")
-            fetch(config,m["parquetKey"],phash,pb,directory/"expenses.parquet",pb)
+            fetch(config,client,m["parquetKey"],phash,pb,directory/"expenses.parquet",pb)
             stage("manifest_fetch")
-            fetch(config,m["manifestKey"],m["manifestSha256"],mb,directory/"manifest.json",mb)
+            fetch(config,client,m["manifestKey"],m["manifestSha256"],mb,directory/"manifest.json",mb)
         stage("snapshot_compare")
         metrics=parity(input_dir,catalog,recovered,root)
         metrics.update({"catalogSha256":digest,"downloadBytes":total+catalog_path.stat().st_size,
@@ -206,18 +245,57 @@ def self_test():
             check(exc.code=="CONFIG_ENDPOINT_BUCKET_REGION","wrong endpoint code")
         else:
             raise ValueError("untrusted endpoint accepted")
-        # Offline contract tests: no real secret, network, or response body.
-        from unittest.mock import patch
+        # SDK contract with synthetic credentials; Stubber makes no network requests.
+        from botocore.stub import Stubber
+        from botocore.response import StreamingBody
+        from types import SimpleNamespace
         dummy_config=("https://"+("a"*32)+".r2.cloudflarestorage.com","observabr-data-lake","a"*32,"b"*64,"c"*64)
         key="catalogs/v1/camara/expense/sha256="+("c"*64)+"/catalog.json"
-        for status,exit_code,expected_code in [("403",22,"HTTP_ACCESS_DENIED"),("404",22,"HTTP_NOT_FOUND"),("000",28,"CURL_TIMEOUT"),("000",60,"CURL_TLS"),("302",0,"HTTP_UNEXPECTED_STATUS")]:
-            with patch("subprocess.run",return_value=subprocess.CompletedProcess([],exit_code,status)):
+        client=reader_client(dummy_config)
+        expected=dummy_config[0]+"/"+dummy_config[1]+"/"+quote(key,safe="/")
+        guard_request(SimpleNamespace(method="GET",url=expected),expected)
+        for method,url in [("PUT",expected),("GET","https://evil.example/"),("GET",expected+"/other")]:
+            try:
+                guard_request(SimpleNamespace(method=method,url=url),expected)
+            except ShadowFailure as exc:
+                check(exc.code=="SDK_REQUEST_SCOPE","wrong scope code")
+            else:
+                raise ValueError("unsafe request accepted")
+        params={"Bucket":dummy_config[1],"Key":key}
+        with Stubber(client) as stub:
+            for status,code,expected_code in [(403,"AccessDenied","HTTP_ACCESS_DENIED"),(403,"SignatureDoesNotMatch","SDK_SIGNATURE_MISMATCH"),(400,"InvalidRequest","HTTP_BAD_REQUEST"),(404,"NoSuchKey","HTTP_NOT_FOUND")]:
+                stub.add_client_error("get_object",service_error_code=code,http_status_code=status,expected_params=params)
                 try:
-                    fetch(dummy_config,key,"c"*64,100,root/"mock.json")
+                    fetch(dummy_config,client,key,"c"*64,100,root/"mock.json")
                 except ShadowFailure as exc:
-                    check(exc.code==expected_code,"wrong transport diagnostic")
+                    check(exc.code==expected_code,"wrong SDK diagnostic")
                 else:
-                    raise ValueError("invalid transport response accepted")
+                    raise ValueError("invalid SDK response accepted")
+            raw=b'{"test":true}'
+            for digest,expected_code in [(sha(raw),None),("c"*64,"OBJECT_HASH_MISMATCH")]:
+                stub.add_response("get_object",{"Body":StreamingBody(io.BytesIO(raw),len(raw)),"ContentLength":len(raw),"ResponseMetadata":{"HTTPStatusCode":200}},params)
+                target=root/("good.json" if expected_code is None else "bad.json")
+                try:
+                    fetch(dummy_config,client,key,digest,100,target,len(raw))
+                except ShadowFailure as exc:
+                    check(exc.code==expected_code and not target.exists(),"wrong hash diagnostic")
+                else:
+                    check(expected_code is None and target.read_bytes()==raw,"SDK content mismatch")
+            stub.assert_no_pending_responses()
+        # Exercise actual SDK URL construction and signing up to (not including) network transport.
+        def inspect_signed(request, **kwargs):
+            guard_request(request,expected)
+            check("Authorization" in request.headers,"SDK request was not signed")
+            raise ShadowFailure("OFFLINE_SIGNING_OK")
+        client.meta.events.register("before-send.s3.GetObject",inspect_signed)
+        try:
+            client.get_object(**params)
+        except ShadowFailure as exc:
+            check(exc.code=="OFFLINE_SIGNING_OK","wrong SDK canonical path")
+        else:
+            raise ValueError("offline signing test did not intercept request")
+        finally:
+            client.close()
     print("R2_SHADOW_SELF_TEST_OK")
 
 if __name__=="__main__":
