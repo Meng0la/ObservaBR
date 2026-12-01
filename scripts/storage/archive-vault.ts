@@ -16,7 +16,11 @@ type ArchiveRef={version:1|2,dumpSha256:string,plainSha256:string,dumpBytes:numb
 type VaultMode='publish'|'recover'
 type VaultDiagnostic='BUCKET_INVALID'|'ENDPOINT_INVALID'|'ACCESS_KEY_MISSING'|'ACCESS_KEY_FORMAT'|'SECRET_KEY_MISSING'|'SECRET_KEY_FORMAT'|'FORBIDDEN_CREDENTIALS'|'R2_AUTH_OR_PERMISSION'|'R2_OBJECT_NOT_FOUND'|'R2_CONDITION_FAILED'|'R2_CLIENT_UNAVAILABLE'|'R2_REQUEST_FAILED'
 export class VaultDiagnosticError extends Error{
- constructor(readonly diagnostic:VaultDiagnostic){super(diagnostic)}
+ readonly diagnostic:VaultDiagnostic
+ constructor(diagnostic:VaultDiagnostic){
+  super(diagnostic)
+  this.diagnostic=diagnostic
+ }
 }
 // Classify only known AWS error codes; never print stderr, command arguments or credentials.
 export function classifyVaultFailure(error:unknown):VaultDiagnostic{
