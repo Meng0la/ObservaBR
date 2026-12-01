@@ -11,6 +11,8 @@ on:
       - 'tests/storage-cache.test.ts'
       - 'apps/api/index.ts'
       - 'Dockerfile'
+      - 'supabase/migrations/**'
+      - 'packages/scout/backup.ts'
       - '.github/workflows/storage-shadow.yml'
 permissions:
   contents: read
@@ -28,3 +30,15 @@ jobs:
       - run: docker run --rm --network none --env PYTHONPATH=/opt/observabr-storage --entrypoint /usr/bin/python3 observabr-shadow:test scripts/storage/expense_cache.py --self-test
 
       - run: docker run --rm --network none --memory 512m --memory-swap 512m --cpus 1 --env PYTHONPATH=/opt/observabr-storage --entrypoint /usr/bin/python3 observabr-shadow:test scripts/storage/hybrid_history.py --self-test
+
+  archive-rehearsal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.22.3
+      - run: bash scripts/storage/archive-rehearsal.sh
