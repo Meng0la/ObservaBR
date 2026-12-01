@@ -21,4 +21,4 @@ docker exec "$container" psql -X -q -U postgres -d archive_source -v ON_ERROR_ST
   -c "CREATE ROLE observabr_archive_fixture LOGIN PASSWORD 'fixture-only-not-production'; GRANT observabr_backup TO observabr_archive_fixture;" >/dev/null
 port=$(docker port "$container" 5432/tcp)
 [[ "$port" =~ ^127\.0\.0\.1:([0-9]+)$ ]]
-ARCHIVE_MODE=fixture BACKUP_DATABASE_URL="postgresql://observabr_archive_fixture:fixture-only-not-production@$port/archive_source" node scripts/storage/archive-real.ts
+ARCHIVE_MODE=fixture ARCHIVE_PERSIST=true BACKUP_DATABASE_URL="postgresql://observabr_archive_fixture:fixture-only-not-production@$port/archive_source" node scripts/storage/archive-real.ts
