@@ -11,7 +11,7 @@ const benchmarkKeys=['historyGroups','hashCheckMs','firstQueryMs','repeatQueryMs
 export function cacheEnabled(env:NodeJS.ProcessEnv=process.env){
  return env.R2_CACHE_ENABLED==='true'&&!shadowEnabled(env)
 }
-export function cacheMetrics(stdout:string,tag:string,digest:string,benchmark=false){
+export function cacheMetrics(stdout:string,tag:string,digest:string,benchmark=false):Record<string,number|string>{
  const lines=stdout.split('\n').filter(l=>l.startsWith(tag+' '))
  if(lines.length!==1)throw Error('Cache report missing')
  const parsed=JSON.parse(lines[0].slice(tag.length+1))
