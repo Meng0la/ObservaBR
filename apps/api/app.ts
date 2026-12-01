@@ -34,6 +34,13 @@ const ceapVerified=`data->'ceap'->>'status'='verified' and data->'ceap'->>'rule'
 const effectiveAmount=`case when kind<>'expense' then amount when ${ceapVerified} then (data->'ceap'->>'normalizedNet')::numeric when (${ceapConsistent}) then amount else null end`
 const financialStatus=`case when kind<>'expense' then null when ${ceapVerified} then 'verified' when (${ceapConsistent}) then 'source_consistent' else 'pending' end`
 const fields=`kind,id,owner,title,to_char(date,'YYYY-MM-DD') as date,${effectiveAmount} as amount,amount as raw_amount,${financialStatus} as financial_status,data,source_url,api_url,sha256,collected_at,verified_at,field,collector_version`
+
+export function expenseHistorySql(ownerScoped:boolean){
+  return `select ${ownerScoped?'':'owner,'}to_char(make_date((data->>'year')::int,(data->>'month')::int,1),'YYYY-MM') as month,sum(${effectiveAmount}) as amount,count(*) filter(where (${effectiveAmount}) is null)::int as pending
+      from records where kind='expense' and ${ownerScoped?'owner=$1':'owner is not null'} and data->>'month' is not null and data->>'year' is not null group by ${ownerScoped?'1':'1,2'} order by ${ownerScoped?'1':'1,2'}`
+}
+export const expenseHistorySnapshotSql=`select id,owner,(data->>'year')::int as year,(data->>'month')::int as month,(${effectiveAmount})::text as amount
+ from records where kind='expense' and owner is not null and data->>'month' is not null and data->>'year' is not null order by id limit $1`
 export function csv(rows:Record<string,unknown>[]) {
   const keys=['kind','id','owner','title','date','amount','raw_amount','financial_status','source_url','api_url','sha256','collected_at','verified_at','field','collector_version']
   const cell=(v:unknown)=>{
@@ -145,8 +152,7 @@ export async function app(db:pg.Pool) {
   })
   api.get('/api/history/:owner',async(req)=>{
     const p=z.object({owner:id}).parse(req.params)
-    return (await db.query(`select to_char(make_date((data->>'year')::int,(data->>'month')::int,1),'YYYY-MM') as month,sum(${effectiveAmount}) as amount,count(*) filter(where (${effectiveAmount}) is null)::int as pending
-      from records where kind='expense' and owner=$1 and data->>'month' is not null and data->>'year' is not null group by 1 order by 1`,[p.owner])).rows
+    return (await db.query(expenseHistorySql(true),[p.owner])).rows
   })
   api.post('/api/requests',{config:{rateLimit:{max:3,timeWindow:'1 hour'}}},async(req,reply)=>{
     const {name}=z.object({name:z.string().trim().min(3).max(100).regex(/^[\p{L}\p{M} '\-]+$/u)}).strict().parse(req.body)

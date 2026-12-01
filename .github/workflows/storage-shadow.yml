@@ -5,6 +5,9 @@ on:
       - 'scripts/storage/**'
       - 'apps/api/storage-shadow.ts'
       - 'apps/api/storage-cache.ts'
+      - 'apps/api/storage-hybrid.ts'
+      - 'apps/api/app.ts'
+      - 'tests/storage-hybrid.test.ts'
       - 'tests/storage-cache.test.ts'
       - 'apps/api/index.ts'
       - 'Dockerfile'
@@ -23,3 +26,5 @@ jobs:
       - run: docker run --rm --network none --env PYTHONPATH=/opt/observabr-storage --entrypoint /usr/bin/python3 observabr-shadow:test scripts/storage/shadow_read.py --self-test
 
       - run: docker run --rm --network none --env PYTHONPATH=/opt/observabr-storage --entrypoint /usr/bin/python3 observabr-shadow:test scripts/storage/expense_cache.py --self-test
+
+      - run: docker run --rm --network none --env PYTHONPATH=/opt/observabr-storage --entrypoint /usr/bin/python3 observabr-shadow:test scripts/storage/hybrid_history.py --self-test
