@@ -3,15 +3,23 @@ on:
   pull_request:
     paths:
       - 'scripts/storage/archive*'
-      - 'tests/storage-archive.test.ts'
+      - 'tests/storage-archive*.test.ts'
       - 'packages/scout/backup.ts'
       - 'supabase/migrations/**'
       - '.github/workflows/storage-archive-real.yml'
   workflow_dispatch:
     inputs:
       confirm:
-        description: Digite restore-readonly para autorizar leitura e restauração efêmera
+        description: restore-readonly (ensaio), archive-publish (guardar e restaurar), archive-recover (restaurar arquivo existente)
         required: true
+        type: string
+      digest:
+        description: SHA-256 do arquivo cifrado (somente archive-recover)
+        required: false
+        type: string
+      reference_digest:
+        description: SHA-256 da referência cifrada (somente archive-recover)
+        required: false
         type: string
 permissions:
   contents: read
@@ -50,4 +58,56 @@ jobs:
           ARCHIVE_MODE: live
           ARCHIVE_CONFIRM: restore-readonly
           BACKUP_DATABASE_URL: ${{ secrets.OBSERVABR_ARCHIVE_DATABASE_URL }}
+        run: node scripts/storage/archive-real.ts
+  publish:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.confirm == 'archive-publish'
+    needs: fixture
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: archive-restore
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.22.3
+      - run: npm ci --omit=dev --no-audit --no-fund
+      - name: Publicar arquivo cifrado privado e restaurar bytes baixados
+        env:
+          ARCHIVE_MODE: live
+          ARCHIVE_PERSIST: 'true'
+          ARCHIVE_CONFIRM: archive-publish
+          BACKUP_DATABASE_URL: ${{ secrets.OBSERVABR_ARCHIVE_DATABASE_URL }}
+          ARCHIVE_KEY_HEX: ${{ secrets.OBSERVABR_ARCHIVE_KEY_HEX }}
+          ARCHIVE_R2_ACCESS_KEY_ID: ${{ secrets.ARCHIVE_R2_ACCESS_KEY_ID }}
+          ARCHIVE_R2_SECRET_ACCESS_KEY: ${{ secrets.ARCHIVE_R2_SECRET_ACCESS_KEY }}
+          ARCHIVE_R2_ENDPOINT: ${{ vars.ARCHIVE_R2_ENDPOINT }}
+          ARCHIVE_R2_BUCKET: ${{ vars.ARCHIVE_R2_BUCKET }}
+        run: node scripts/storage/archive-real.ts
+  recover:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.confirm == 'archive-recover'
+    needs: fixture
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: archive-restore
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.22.3
+      - run: npm ci --omit=dev --no-audit --no-fund
+      - name: Recuperar somente do R2 sem credencial PostgreSQL
+        env:
+          ARCHIVE_MODE: recover
+          ARCHIVE_CONFIRM: archive-recover
+          ARCHIVE_DIGEST: ${{ inputs.digest }}
+          ARCHIVE_REFERENCE_DIGEST: ${{ inputs.reference_digest }}
+          ARCHIVE_KEY_HEX: ${{ secrets.OBSERVABR_ARCHIVE_KEY_HEX }}
+          ARCHIVE_R2_ACCESS_KEY_ID: ${{ secrets.ARCHIVE_R2_ACCESS_KEY_ID }}
+          ARCHIVE_R2_SECRET_ACCESS_KEY: ${{ secrets.ARCHIVE_R2_SECRET_ACCESS_KEY }}
+          ARCHIVE_R2_ENDPOINT: ${{ vars.ARCHIVE_R2_ENDPOINT }}
+          ARCHIVE_R2_BUCKET: ${{ vars.ARCHIVE_R2_BUCKET }}
         run: node scripts/storage/archive-real.ts

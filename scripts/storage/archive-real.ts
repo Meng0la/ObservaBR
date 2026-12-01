@@ -9,6 +9,7 @@ import {randomBytes} from 'node:crypto'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
 import {encryptBackup,decryptBackup,fileHash} from '../../packages/scout/backup.ts'
+import {r2Vault,fixtureVault,vaultKey,publishArchive,recoverArchive,vaultConfig} from './archive-vault.ts'
 
 const execute=promisify(execFile)
 const IMAGE='postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7'
@@ -83,17 +84,61 @@ async function captureDump(config:ReturnType<typeof archiveTarget>,mode:string,s
  }catch(error){child.kill();throw error}
  if(bytes<1)throw Error('Empty archive dump')
 }
+async function restoreVerified(root:string,verified:string,before:string[]){
+ let container=''
+ try{
+  container=(await execute('docker',['run','-d','--network','none','--memory','1g','--cpus','2','-e','POSTGRES_HOST_AUTH_METHOD=trust',IMAGE],{timeout:120000})).stdout.trim()
+  if(!/^[a-f0-9]{64}$/.test(container))throw Error('Invalid restore container')
+  let ready=false
+  for(let attempt=0;attempt<60;attempt++){
+   try{await execute('docker',['exec',container,'pg_isready','-U','postgres','-h','127.0.0.1'],{timeout:3000});ready=true;break}
+   catch{await new Promise(r=>setTimeout(r,1000))}
+  }
+  if(!ready)throw Error('Restore container unavailable')
+  const init="create role observabr_reader nologin; create role observabr_writer nologin; create role observabr_backup nologin; create role observabr_api nologin; create role observabr_scout nologin; create schema extensions; create extension pg_trgm with schema extensions; create extension unaccent with schema extensions; grant usage on schema extensions to observabr_reader,observabr_writer,observabr_backup;"
+  await execute('docker',['exec',container,'psql','-X','-q','-U','postgres','-v','ON_ERROR_STOP=1','-c',init],{timeout:30000})
+  await execute('docker',['cp',verified,container+':/tmp/archive.dump'],{timeout:30000})
+  await execute('docker',['exec',container,'pg_restore','-U','postgres','-d','postgres','--exit-on-error','--single-transaction','--no-owner','/tmp/archive.dump'],{timeout:240000,maxBuffer:1024*1024})
+  const sql=SETTINGS+'\n'+queries.map(q=>q+';').join('\n')+
+   "\nselect case when (select case when is_called then last_value+1 else last_value end from observabr.data_revisions_revision_seq)>(select coalesce(max(revision),0) from observabr.data_revisions) then 'sequence_ok' else 'sequence_failed' end;"
+  // Pass SQL through a private file, avoiding shell interpolation.
+  const queryPath=join(root,'verify.sql')
+  await writeFile(queryPath,sql,{flag:'wx',mode:0o600})
+  await execute('docker',['cp',queryPath,container+':/tmp/verify.sql'],{timeout:30000})
+  const after=(await execute('docker',['exec',container,'psql','-X','-qAt','-U','postgres','-v','ON_ERROR_STOP=1','-f','/tmp/verify.sql'],{timeout:120000,maxBuffer:1024*1024})).stdout.trimEnd().split('\n')
+  if(after.pop()!=='sequence_ok'||JSON.stringify(before)!==JSON.stringify(after))throw Error('Restore fingerprint mismatch')
+  const total=before.slice(1,TABLES.length+1).reduce((n,v)=>n+Number(JSON.parse(v).rows),0)
+  return total
+ }finally{
+  if(container&&/^[a-f0-9]{64}$/.test(container))await execute('docker',['rm','-f',container],{timeout:30000}).catch(()=>undefined)
+ }
+}
+async function recoverOnly(){
+ if(process.env.ARCHIVE_CONFIRM!=='archive-recover')throw Error('Explicit recovery confirmation required')
+ const key=vaultKey(process.env.ARCHIVE_KEY_HEX)
+ const root=await mkdtemp(join(tmpdir(),'observabr-vault-recover-'))
+ try{
+  const transport=await r2Vault(root)
+  const recovered=await recoverArchive(transport,root,process.env.ARCHIVE_DIGEST||'',process.env.ARCHIVE_REFERENCE_DIGEST||'',key)
+  const total=await restoreVerified(root,recovered.verified,recovered.reference)
+  console.log('ARCHIVE_VAULT_RECOVERY_OK tables='+TABLES.length+' rows='+total)
+ }finally{key.fill(0);await rm(root,{recursive:true,force:true})}
+}
 async function main(){
  const mode=process.env.ARCHIVE_MODE||''
- if(mode==='live'&&process.env.ARCHIVE_CONFIRM!=='restore-readonly')throw Error('Explicit archive confirmation required')
+ if(mode==='recover')return recoverOnly()
+ const persist=process.env.ARCHIVE_PERSIST==='true'
+ if(mode==='live'&&process.env.ARCHIVE_CONFIRM!==(persist?'archive-publish':'restore-readonly'))throw Error('Explicit archive confirmation required')
+ if(persist&&mode==='live')vaultConfig(process.env)
+
  const config=archiveTarget(process.env.BACKUP_DATABASE_URL||'',mode)
  const root=await mkdtemp(join(tmpdir(),'observabr-real-archive-'))
  const dump=join(root,'source.dump'),encrypted=join(root,'archive.obr'),verified=join(root,'verified.dump')
- let container='',stage='connection'
+ let stage='connection'
  const client=new pg.Client({...config,connectionTimeoutMillis:8000,statement_timeout:60000,
   ssl:mode==='live'?{ca:await readFile(CA,'utf8'),rejectUnauthorized:true}:false,
   options:'-c default_transaction_read_only=on'})
- const key=randomBytes(32)
+ const key=persist&&mode==='live'?vaultKey(process.env.ARCHIVE_KEY_HEX):randomBytes(32)
  try{
   await client.connect()
   const preflight=(await client.query("select current_user as role, pg_has_role(current_user,'observabr_backup','member') as backup, pg_has_role(current_user,'observabr_writer','member') as writer, pg_has_role(current_user,'observabr_reader','member') as reader, (select rolsuper or rolbypassrls or rolcreaterole or rolcreatedb or rolreplication from pg_roles where rolname=current_user) as elevated, current_setting('server_version_num')::int as version, pg_database_size(current_database())::text as bytes")).rows[0]
@@ -117,37 +162,31 @@ async function main(){
   await decryptBackup(encrypted,verified,key)
   if(await fileHash(verified)!==hash)throw Error('Archive roundtrip mismatch')
   await rm(dump)
-  stage='isolated_restore'
-  container=(await execute('docker',['run','-d','--network','none','--memory','1g','--cpus','2','-e','POSTGRES_HOST_AUTH_METHOD=trust',IMAGE],{timeout:120000})).stdout.trim()
-  if(!/^[a-f0-9]{64}$/.test(container))throw Error('Invalid restore container')
-  let ready=false
-  for(let attempt=0;attempt<60;attempt++){
-   try{await execute('docker',['exec',container,'pg_isready','-U','postgres','-h','127.0.0.1'],{timeout:3000});ready=true;break}
-   catch{await new Promise(r=>setTimeout(r,1000))}
+  let rows:number
+  if(persist){
+   stage='vault_publish'
+   const transport=mode==='fixture'?fixtureVault(root):await r2Vault(root)
+   const published=await publishArchive(transport,root,encrypted,hash,before,key)
+   // The restored dump must come from the downloaded ciphertext, not the local original.
+   await rm(verified)
+   await rm(encrypted)
+   stage='vault_recover'
+   const recovered=await recoverArchive(transport,root,published.digest,published.referenceDigest,key)
+   if(JSON.stringify(recovered.reference)!==JSON.stringify(before))throw Error('Recovered reference mismatch')
+   stage='isolated_restore'
+   rows=await restoreVerified(root,recovered.verified,recovered.reference)
+   console.log('ARCHIVE_VAULT_VERIFIED mode='+mode+' sha256='+published.digest+' referenceSha256='+published.referenceDigest+' bytes='+published.dumpBytes+' rows='+rows)
+  }else{
+   stage='isolated_restore'
+   rows=await restoreVerified(root,verified,before)
   }
-  if(!ready)throw Error('Restore container unavailable')
-  const init="create role observabr_reader nologin; create role observabr_writer nologin; create role observabr_backup nologin; create role observabr_api nologin; create role observabr_scout nologin; create schema extensions; create extension pg_trgm with schema extensions; create extension unaccent with schema extensions; grant usage on schema extensions to observabr_reader,observabr_writer,observabr_backup;"
-  await execute('docker',['exec',container,'psql','-X','-q','-U','postgres','-v','ON_ERROR_STOP=1','-c',init],{timeout:30000})
-  await execute('docker',['cp',verified,container+':/tmp/archive.dump'],{timeout:30000})
-  await execute('docker',['exec',container,'pg_restore','-U','postgres','-d','postgres','--exit-on-error','--single-transaction','--no-owner','/tmp/archive.dump'],{timeout:240000,maxBuffer:1024*1024})
-  stage='restore_fingerprint'
-  const sql=SETTINGS+'\n'+queries.map(q=>q+';').join('\n')+
-   "\nselect case when (select case when is_called then last_value+1 else last_value end from observabr.data_revisions_revision_seq)>(select coalesce(max(revision),0) from observabr.data_revisions) then 'sequence_ok' else 'sequence_failed' end;"
-  // Pass SQL through a private file, avoiding shell interpolation.
-  const queryPath=join(root,'verify.sql')
-  await writeFile(queryPath,sql,{flag:'wx',mode:0o600})
-  await execute('docker',['cp',queryPath,container+':/tmp/verify.sql'],{timeout:30000})
-  const after=(await execute('docker',['exec',container,'psql','-X','-qAt','-U','postgres','-v','ON_ERROR_STOP=1','-f','/tmp/verify.sql'],{timeout:120000,maxBuffer:1024*1024})).stdout.trimEnd().split('\n')
-  if(after.pop()!=='sequence_ok'||JSON.stringify(before)!==JSON.stringify(after))throw Error('Restore fingerprint mismatch')
-  const total=before.slice(1,TABLES.length+1).reduce((n,v)=>n+Number(JSON.parse(v).rows),0)
-  console.log('ARCHIVE_REAL_RESTORE_OK mode='+mode+' tables='+TABLES.length+' rows='+total+' evidence=true rowHashes=true foreignKeys=true rls=true acl=true sequenceSafe=true')
+  console.log('ARCHIVE_REAL_RESTORE_OK mode='+mode+' tables='+TABLES.length+' rows='+rows+' evidence=true rowHashes=true foreignKeys=true rls=true acl=true sequenceSafe=true')
  }catch{
   console.error('ARCHIVE_REAL_RESTORE_FAILED stage='+stage)
   process.exitCode=1
  }finally{
   key.fill(0)
   await client.end().catch(()=>undefined)
-  if(container&&/^[a-f0-9]{64}$/.test(container))await execute('docker',['rm','-f',container],{timeout:30000}).catch(()=>undefined)
   await rm(root,{recursive:true,force:true})
  }
 }
