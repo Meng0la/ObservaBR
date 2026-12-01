@@ -12,7 +12,7 @@ UPDATE records SET title='Synthetic revised expense',amount=10.25 WHERE kind='ex
 INSERT INTO record_aliases(kind,alias_id,record_id,sha256,field,plan_sha256)
 SELECT 'expense',repeat('b',64),repeat('a',64),sha256,'/dados/0',repeat('c',64) FROM source_documents;
 INSERT INTO collection_jobs(key,kind,task) VALUES('fixture-job','expense','{"owner":"123","year":2026,"month":4}'::jsonb);
-INSERT INTO collection_cycles(id,job_key,scope_from,scope_to) VALUES('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','fixture-job','2026-04-01','2026-04-30');
+INSERT INTO collection_cycles(id,job_key,scope_from,scope_to,mode) VALUES('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','fixture-job','2026-04-01','2026-04-30','backfill');
 INSERT INTO collection_observations(cycle_id,kind,id,sha256,field)
 SELECT 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','expense',repeat('a',64),sha256,'/dados/0' FROM source_documents;
 INSERT INTO collection_receipts(cycle_id,page,sha256,source_rows,published_rows)
