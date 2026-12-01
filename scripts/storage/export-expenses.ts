@@ -9,7 +9,7 @@ const effectiveAmount=`case when kind<>'expense' then amount when ${ceapVerified
 const financialStatus=`case when kind<>'expense' then null when ${ceapVerified} then 'verified' when (${ceapConsistent}) then 'source_consistent' else 'pending' end`
 export const MAX_ROWS=5000
 export function scope(year:string,month:string){
- if(!['2025','2026'].includes(year)||!(/^(?:0?[1-9]|1[0-2])$/).test(month))throw Error('Piloto aceita 2025/2026 e mês de 1 a 12')
+ if(!['2023','2024','2025','2026'].includes(year)||!(/^(?:0?[1-9]|1[0-2])$/).test(month))throw Error('Piloto aceita 2023 a 2026 e mês de 1 a 12')
  return {year:Number(year),month:Number(month)}
 }
 export async function expensePartition(db:pg.PoolClient,year:number,month:number){

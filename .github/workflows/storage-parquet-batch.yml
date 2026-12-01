@@ -1,0 +1,130 @@
+name: Exportação Parquet em lote
+on:
+  pull_request:
+    paths:
+      - 'scripts/storage/**'
+      - 'tests/storage-export.test.ts'
+      - '.github/workflows/storage-parquet-batch.yml'
+  workflow_dispatch:
+    inputs:
+      year:
+        description: Ano ou todas as competências indexadas
+        type: choice
+        options: ['all', '2023', '2024', '2025', '2026']
+        default: 'all'
+      mode:
+        description: Simular localmente ou gravar a projeção privada
+        type: choice
+        options: [dry-run, publish]
+        default: dry-run
+permissions:
+  contents: read
+concurrency:
+  group: storage-parquet-pilot
+  cancel-in-progress: false
+jobs:
+  self-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: |
+          python3.12 -m venv "$RUNNER_TEMP/storage-venv"
+          "$RUNNER_TEMP/storage-venv/bin/python" -m pip install --require-hashes --only-binary=:all: --no-deps -r scripts/storage/requirements.txt
+          "$RUNNER_TEMP/storage-venv/bin/python" scripts/storage/expense_parquet.py --self-test
+  pilot:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: self-test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.22.3
+          cache: npm
+      - run: |
+          npm ci --omit=dev --no-audit --no-fund
+          python3.12 -m venv "$RUNNER_TEMP/storage-venv"
+          "$RUNNER_TEMP/storage-venv/bin/python" -m pip install --require-hashes --only-binary=:all: --no-deps -r scripts/storage/requirements.txt
+          mkdir -m 700 "$RUNNER_TEMP/storage-pilot"
+      - name: Exportar recorte em transação somente leitura
+        env:
+          DATABASE_URL: ${{ secrets.OBSERVABR_API_DATABASE_URL }}
+          NODE_EXTRA_CA_CERTS: ${{ github.workspace }}/infrastructure/certs/supabase-prod-ca-2021.crt
+          EXPORT_YEAR: ${{ inputs.year }}
+        run: |
+          set -euo pipefail
+          export EXPORT_ROOT="$RUNNER_TEMP/storage-pilot/input"
+          node scripts/storage/export-expense-batch.ts
+      - name: Gerar Parquet e verificar cada linha
+        run: |
+          "$RUNNER_TEMP/storage-venv/bin/python" scripts/storage/expense_batch.py --source "$RUNNER_TEMP/storage-pilot/input" --output "$RUNNER_TEMP/storage-pilot/output"
+      - name: Publicar objetos privados e verificar download
+        if: inputs.mode == 'publish'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ vars.R2_ENDPOINT }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+          AWS_DEFAULT_REGION: ${{ vars.R2_REGION }}
+          AWS_EC2_METADATA_DISABLED: 'true'
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          AWS_MAX_ATTEMPTS: '2'
+          AWS_PAGER: ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ -n "$AWS_ACCESS_KEY_ID" && -n "$AWS_SECRET_ACCESS_KEY" ]]
+          [[ "$R2_ENDPOINT" =~ ^https://[0-9a-f]{32}\.r2\.cloudflarestorage\.com$ && "$R2_BUCKET" == observabr-data-lake && "$AWS_DEFAULT_REGION" == auto ]]
+          root="$RUNNER_TEMP/storage-pilot"
+          export AWS_CONFIG_FILE="$root/aws-config"
+          aws configure set default.s3.addressing_style path
+          s3=(aws --endpoint-url "$R2_ENDPOINT" --region auto --no-cli-pager --cli-connect-timeout 15 --cli-read-timeout 30 s3api)
+          publish() {
+            local file="$1" object="$2" type="$3" expected bytes actual
+            expected=$(sha256sum "$file" | cut -d ' ' -f 1)
+            bytes=$(wc -c < "$file" | tr -d '[:space:]')
+            if ! "${s3[@]}" put-object --bucket "$R2_BUCKET" --key "$object" --body "$file" --content-type "$type" --metadata "sha256=$expected" --if-none-match '*' > /dev/null; then
+              echo "PUT não concluído; verificando se objeto idêntico já existe"
+            fi
+            local remote remote_bytes remote_hash
+            remote=$("${s3[@]}" head-object --bucket "$R2_BUCKET" --key "$object" --query '[ContentLength,Metadata.sha256]' --output text)
+            read -r remote_bytes remote_hash <<< "$remote"
+            [[ "$remote_bytes" == "$bytes" && "$remote_hash" == "$expected" ]]
+            "${s3[@]}" get-object --bucket "$R2_BUCKET" --key "$object" "$root/recovered" >/dev/null
+            actual=$(sha256sum "$root/recovered" | cut -d ' ' -f 1)
+            [[ "$actual" == "$expected" ]] || exit 1
+            cmp -s "$root/recovered" "$file"
+            rm -f "$root/recovered"
+            echo "R2_PILOT_OBJECT_OK bytes=$bytes sha256=$actual"
+          }
+          shopt -s nullglob
+          manifests=("$root/output"/202?-??/manifest.json)
+          [[ "${#manifests[@]}" -gt 0 && "${#manifests[@]}" -le 48 ]]
+          [[ "${#manifests[@]}" == "$(jq -er .partitions "$root/output/batch-report.json")" ]]
+          for manifest in "${manifests[@]}"; do
+            key=$(jq -er .objectKey "$manifest")
+            [[ "$key" =~ ^pilot/v1/camara/expense/year=202[3-6]/month=(0[1-9]|1[0-2])/sha256=[0-9a-f]{64}/expenses\.parquet$ ]]
+            publish "${manifest%/*}/expenses.parquet" "$key" application/vnd.apache.parquet
+            publish "$manifest" "${key%/*}/manifest.json" application/json
+          done
+      - name: Relatório agregado do piloto
+        env:
+          MODE: ${{ inputs.mode }}
+        run: |
+          set -euo pipefail
+          case "$MODE" in dry-run|publish) ;; *) exit 1 ;; esac
+          {
+            echo "## Exportação Parquet em lote — $MODE"
+            echo 'Equivalência linha a linha, tipos DECIMAL, contagem e unicidade aprovados.'
+            cat "$RUNNER_TEMP/storage-pilot/output/batch-report.json"
+            echo 'Somente projeção parcial do índice. Nenhuma escrita ou exclusão no PostgreSQL.'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        run: rm -rf -- "$RUNNER_TEMP/storage-pilot" "$RUNNER_TEMP/storage-venv"
