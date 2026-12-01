@@ -47,7 +47,7 @@ def normalize(payload):
     check(set(payload) == {"schemaVersion", "source", "kind", "year", "month", "rows"}, "unexpected envelope")
     year, month = payload["year"], payload["month"]
     check(payload["schemaVersion"] == 1 and payload["source"] == "camara" and payload["kind"] == "expense", "invalid dataset")
-    check(type(year) is int and year in (2025, 2026) and type(month) is int and 1 <= month <= 12, "invalid scope")
+    check(type(year) is int and year in (2023, 2024, 2025, 2026) and type(month) is int and 1 <= month <= 12, "invalid scope")
     rows = payload["rows"]
     check(isinstance(rows, list) and 0 < len(rows) <= 5000, "row budget exceeded")
     result, ids = [], set()

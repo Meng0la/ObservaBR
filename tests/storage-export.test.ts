@@ -10,7 +10,8 @@ test('Storage: financial projection stays aligned with public API',async()=>{
  assert.equal(lines(api).length,4)
  assert.deepEqual(lines(exporter),lines(api))
  assert.deepEqual(scope('2026','04'),{year:2026,month:4})
- assert.throws(()=>scope('2024','4'))
+ assert.deepEqual(scope('2024','4'),{year:2024,month:4})
+ assert.throws(()=>scope('2022','4'))
  assert.throws(()=>scope('2026','13'))
 })
 test('Storage: bounded projection rejects empty and oversized partitions',async()=>{
@@ -23,4 +24,20 @@ test('Storage: bounded projection rejects empty and oversized partitions',async(
  await assert.rejects(expensePartition(db,2026,4),/excede limite/)
  const empty={query:async()=>({rows:[]})} as unknown as pg.PoolClient
  await assert.rejects(expensePartition(empty,2026,4),/Nenhum registro/)
+})
+
+import {planPartitions,discover} from '../scripts/storage/export-expense-batch.ts'
+test('Storage batch discovers nonempty competencies without silent truncation',async()=>{
+ const rows=[{year:'2026',month:'4',n:'2303'},{year:'2025',month:'12',n:'20'}]
+ assert.deepEqual(planPartitions(rows,'all').map(p=>p.key),['2025-12','2026-04'])
+ assert.throws(()=>planPartitions(rows,'2026'))
+ assert.throws(()=>planPartitions([{year:'2026',month:'4',n:'5001'}],'all'))
+ assert.throws(()=>planPartitions([{year:null,month:'4',n:'1'}],'all'))
+ assert.throws(()=>planPartitions([rows[0],rows[0]],'all'))
+ const db={query:async(sql:string,args:unknown[])=>{
+  assert.match(sql,/group by 1,2/)
+  assert.deepEqual(args,['all'])
+  return {rows}
+ }} as unknown as pg.PoolClient
+ assert.equal((await discover(db,'all')).length,2)
 })
