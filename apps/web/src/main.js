@@ -117,11 +117,12 @@ async function dashboard(signal) {
   const metrics=el('section',{class:'metrics','aria-label':'Indicadores indexados'},...Object.entries(labels).map(([kind,label])=>
     el('a',{href:'#registros/'+kind,class:'metric'},el('strong',{},data?digits.format((kind==='proposal'?data.counts.proposalLinks:data.counts[kind])??data.counts[kind]??0):'—'),el('span',{},label))))
   const hero=el('header',{class:'home-hero'},el('div',{},el('p',{class:'eyebrow'},'Observatório de dados públicos'),
-    el('h1',{},'A atividade pública,',el('br'),'à vista de todos.'),
-    el('p',{},'Consulte representantes, despesas e decisões legislativas. Cada registro acompanha o caminho até a fonte.')),find)
+    el('h1',{},'Acompanhe o trabalho da Câmara dos Deputados'),
+    el('p',{},'Veja como os deputados votam, o que propõem e em que gastam a cota parlamentar. Os registros levam à fonte oficial.'),
+    el('div',{class:'actions'},link('Explorar despesas','#registros/expense'),link('Entenda o Brasil','#entenda'),link('Quem somos','#quem-somos'))),find)
   const coverage=el('aside',{class:'coverage-copy'},el('p',{class:'eyebrow'},'O alcance dos dados'),el('h2',{},'Uma fonte integrada.\nCobertura em construção.'),
     el('p',{},'Dados Abertos da Câmara dos Deputados. O mapa localiza as UFs dos deputados federais indexados.'),
-    el('p',{class:'coverage-note'},'Cobertura parcial. Os registros financeiros aguardam conciliação. Os períodos e a disponibilidade variam entre conjuntos.'),
+    el('p',{class:'coverage-note'},'A cobertura é parcial e varia por período. Valores financeiros com divergências pendentes ficam fora dos totais.'),
     link('Consultar fontes e períodos','#fontes','text-link'),
     el('p',{class:'stamp'},data?.lastVerified?'Índice verificado em '+brDate(data.lastVerified):data?'Sem verificação registrada':'API indisponível'))
   const section=(index,title,kind)=>{
@@ -330,6 +331,14 @@ async function render(){
     else if(page==='entenda'){
       const {renderEducation}=await import('./education.js')
       if(!signal.aborted)renderEducation({main,segments:path.split('/').slice(1),params})
+    }
+    else if(page==='quem-somos'){
+      main.replaceChildren(intro('Quem somos','Por que criei o ObservaBR'),
+        el('article',{class:'reading'},
+          el('p',{},'O ObservaBR nasceu de uma inquietação minha com o rumo que o governo brasileiro está tomando. Tem muita coisa acontecendo com a qual eu discordo profundamente. Não tenho filiação partidária. Sou um brasileiro que quer viver bem no próprio país e que se importa com as decisões tomadas em nosso nome.'),
+          el('p',{},'Criei o ObservaBR para facilitar o acompanhamento dessas decisões. Quero que qualquer pessoa consiga entender o que foi votado, consultar como o dinheiro público foi gasto e chegar à fonte para tirar suas próprias conclusões.'),
+          el('p',{},'Tenho minhas opiniões. O compromisso do ObservaBR é aplicar o mesmo critério a todos, independentemente de partido ou governo. Quando um dado estiver incompleto, o site deve dizer isso. Quando houver um erro, deve corrigi-lo.'),
+          el('div',{class:'actions'},link('Fontes e cobertura','#fontes'),link('Solicitar uma correção','#correcao'))))
     }
     else if(page==='fontes'){
       const summary=await read('/api/summary',signal)

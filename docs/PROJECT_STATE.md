@@ -1,5 +1,9 @@
 # Continuidade — ObservaBR
 
+## Primeira entrega editorial — 02/12/2026
+
+A branch `feat/editorial-home` atualiza a entrada do Panorama, acrescenta a página `#quem-somos` e explica no rodapé compartilhado o intervalo entre evento, publicação oficial, coleta e processamento. O aviso aponta para Fontes e cobertura. Build e typecheck passaram. O painel agregado de despesas, o aprofundamento do Entenda o Brasil e o dossiê são entregas seguintes. Esta etapa altera apenas a interface e a documentação, com rollback pela reversão do diff.
+
 ## Verificação pós-atualização — 02/12/2026
 
 `origin/main` está em `4a89de6` (PR nº 20). A API pública no Render permanece saudável no deploy `dep-dc7e84dg1s2s73bav6tg`, commit `fff367a`: `/api/health`, `/api/summary`, consulta de despesas e histórico responderam HTTP 200, sem logs de nível error nas 24 horas verificadas. Os cinco commits posteriores concentram workflows, scripts e documentação de arquivo/R2; a única diferença em `apps/api/app.ts` extrai a SQL do resumo para uma constante exportada, sem alterar o contrato ou o resultado da rota. Nenhum deploy foi executado nesta verificação.
