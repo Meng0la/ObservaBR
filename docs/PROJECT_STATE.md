@@ -1,4 +1,9 @@
 # Continuidade — ObservaBR
+
+## Primeira entrega editorial — 02/12/2026
+
+A branch `feat/editorial-home` atualiza a entrada do Panorama, acrescenta a página `#quem-somos` e explica no rodapé compartilhado o intervalo entre evento, publicação oficial, coleta e processamento. O aviso aponta para Fontes e cobertura. Build e typecheck passaram. O painel agregado de despesas, o aprofundamento do Entenda o Brasil e o dossiê são entregas seguintes. Esta etapa altera apenas a interface e a documentação, com rollback pela reversão do diff.
+
 ## Scout autônomo — implementação em branch (30/11/2026)
 Branch `scout-autonomous-continuity`: controlador BACKFILL/SYNC em implementação. O BACKFILL encadeia lotes de até 100 tarefas, 100 requisições e 600 segundos sob orçamento global; quando não restam tarefas históricas, a mesma sessão executa um lote SYNC reduzido e encerra. O workflow preserva cron, execução manual, `OBSERVABR_COLLECTION_ENABLED`, grupo de concorrência e advisory lock. Cancelar a execução corrente e definir a variável como `false` interrompe a continuidade e novos disparos.
 
