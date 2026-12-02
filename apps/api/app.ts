@@ -71,6 +71,52 @@ export async function app(db:pg.Pool) {
     reply.code(status).send({error:status===429?'Limite de consultas atingido':'Solicitação indisponível'})
   })
   api.get('/api/health',async()=>{await db.query('select 1');return {status:'ok'}})
+  let expenseDashboardActive=0
+  api.get('/api/expenses/dashboard',{config:{rateLimit:{max:12,timeWindow:'1 minute'}}},async(request,reply)=>{
+    const {year,category}=z.object({
+      year:z.coerce.number().int().min(2008).max(new Date().getUTCFullYear()),
+      category:z.string().trim().min(1).max(250).optional()
+    }).strict().parse(request.query)
+    if(expenseDashboardActive>=2)return reply.code(503).header('Retry-After','1').send({error:'Consulta temporariamente ocupada'})
+    expenseDashboardActive++
+    let client:pg.PoolClient|undefined
+    try{
+      client=await db.connect()
+      await client.query('begin read only')
+      await client.query("set local statement_timeout='5s'")
+      const {rows}=await client.query(`
+        with expenses as materialized (
+          select owner,data->>'month' as month,
+            coalesce(nullif(btrim(data->>'category'),''),'Sem categoria') as category,
+            ${effectiveAmount} as amount
+          from records where kind='expense' and data->>'year'=$1
+        ), selected as materialized (
+          select * from expenses where $2::text is null or category=$2
+        ), ranking as (
+          select owner,sum(amount) as total,count(*) filter(where amount is null)::int as pending
+          from selected where owner is not null group by owner
+          having count(amount)>0 order by total desc,owner limit 20
+        )
+        select
+          (select coalesce(jsonb_agg(category order by category),'[]') from (select distinct category from expenses) c) as categories,
+          (select count(*)::int from selected) as records,
+          (select count(*)::int from selected where amount is null) as pending,
+          (select sum(amount)::text from selected) as total,
+          (select coalesce(jsonb_agg(jsonb_build_object('category',category,'total',total::text,'pending',pending)
+            order by total desc nulls last,category),'[]')
+            from (select category,sum(amount) as total,count(*) filter(where amount is null)::int as pending
+              from selected group by category) c) as breakdown,
+          (select coalesce(jsonb_agg(jsonb_build_object('month',month,'total',total::text,'pending',pending) order by month::int),'[]')
+            from (select month,sum(amount) as total,count(*) filter(where amount is null)::int as pending
+              from selected where month ~ '^([1-9]|1[0-2])$' group by month) m) as months,
+          (select coalesce(jsonb_agg(jsonb_build_object('owner',r.owner,'name',p.title,'total',r.total::text,'pending',r.pending)
+            order by r.total desc,r.owner),'[]') from ranking r left join records p on p.kind='politician' and p.id=r.owner) as ranking
+      `,[String(year),category??null])
+      await client.query('commit')
+      return rows[0]
+    }catch(error){if(client)await client.query('rollback');throw error}
+    finally{client?.release();expenseDashboardActive--}
+  })
   api.get('/api/coverage',{config:{rateLimit:{max:12,timeWindow:'1 minute'}}},async (request,reply)=>{
     const query=z.object({kind:kinds.default('expense'),year:z.coerce.number().int().min(2008).max(new Date().getUTCFullYear()).default(new Date().getUTCFullYear()),
       by:z.enum(['representative','source','category','period']).default('representative'),owner:z.string().regex(/^[1-9]\d{0,13}$/).optional(),
