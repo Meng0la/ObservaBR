@@ -1,5 +1,11 @@
 # Engenharia de dados — validação em andamento
 
+## Verificação pós-atualização — 02/12/2026
+
+O estado remoto foi revalidado somente por leitura. As 11 migrations do Supabase correspondem aos arquivos canônicos, as 17 tabelas de aplicação permanecem sob RLS e os advisors de segurança e saúde não registram achados. A base contém 52.994 registros, 27.288 despesas e 1.056 documentos-fonte, sem jobs running; tamanho total 208.484.019 bytes. A classificação financeira efetivamente usada pela API resulta em 13.864 despesas `verified`, 6.002 `source_consistent` e 7.422 `pending`, preservando `raw_amount` e retirando valores pendentes dos totais publicados.
+
+Os dez avisos informativos de FKs sem índice e quatro índices sem uso não foram convertidos automaticamente em migration: índices adicionais aumentariam o armazenamento e remoções exigem carga e planos de execução representativos. Próximo checkpoint de banco, caso necessário, é medir consultas e contenção antes de uma proposta isolada, reversível e revisada. Nenhuma alteração de schema, dados, RLS, privilégios, workflows ou serviços foi executada nesta verificação.
+
 ## Automação proposta — 30/11/2026
 
 O workflow geral recebeu contrato testável para quatro disparos por hora, gate desativado por padrão, anos 2026/2025/2023/2024, dez tarefas, doze requisições e 180 segundos. O horário foi separado do Scout complementar e ambos conservam `scout-production`; o lock PostgreSQL permanece a defesa final. O resumo operacional foi ampliado sem schema novo para separar inserções, atualizações, evidências, falhas permanentes e cobertura temporal. Testes direcionados validam schedule, limites, gate, concorrência e não repetição de dead-letter. Nenhuma execução remota ou ativação faz parte desta mudança.
