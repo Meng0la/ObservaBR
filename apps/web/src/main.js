@@ -119,7 +119,7 @@ async function dashboard(signal) {
   const hero=el('header',{class:'home-hero'},el('div',{},el('p',{class:'eyebrow'},'Observatório de dados públicos'),
     el('h1',{},'Acompanhe o trabalho da Câmara dos Deputados'),
     el('p',{},'Veja como os deputados votam, o que propõem e em que gastam a cota parlamentar. Os registros levam à fonte oficial.'),
-    el('div',{class:'actions'},link('Explorar despesas','#registros/expense'),link('Entenda o Brasil','#entenda'),link('Quem somos','#quem-somos'))),find)
+    el('div',{class:'actions'},link('Painel de despesas','#despesas'),link('Entenda o Brasil','#entenda'),link('Quem somos','#quem-somos'))),find)
   const coverage=el('aside',{class:'coverage-copy'},el('p',{class:'eyebrow'},'O alcance dos dados'),el('h2',{},'Uma fonte integrada.\nCobertura em construção.'),
     el('p',{},'Dados Abertos da Câmara dos Deputados. O mapa localiza as UFs dos deputados federais indexados.'),
     el('p',{class:'coverage-note'},'A cobertura é parcial e varia por período. Valores financeiros com divergências pendentes ficam fora dos totais.'),
@@ -331,6 +331,38 @@ async function render(){
     else if(page==='entenda'){
       const {renderEducation}=await import('./education.js')
       if(!signal.aborted)renderEducation({main,segments:path.split('/').slice(1),params})
+    }
+    else if(page==='despesas'){
+      const year=params.get('year')||String(new Date().getFullYear())
+      const category=params.get('category')||''
+      const query=new URLSearchParams({year})
+      if(category)query.set('category',category)
+      const data=await read('/api/expenses/dashboard?'+query,signal)
+      if(signal.aborted)return
+      const currency=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'})
+      const value=amount=>amount===null?'—':currency.format(amount)
+      const table=(label,rows)=>panel(label,el('div',{class:'table-wrap'},el('table',{},
+        el('thead',{},el('tr',{},...['Recorte','Valor contabilizado','Pendentes'].map(title=>el('th',{scope:'col'},title)))),
+        el('tbody',{},...rows.map(([name,total,pending])=>el('tr',{},el('td',{},name),el('td',{class:'mono numeric'},value(total)),el('td',{class:'mono numeric'},digits.format(pending))))))))
+      const yearInput=el('input',{id:'expense-year',name:'year',type:'number',min:2008,max:new Date().getFullYear(),value:year,required:true})
+      const categoryInput=el('select',{id:'expense-category',name:'category'},el('option',{value:''},'Todos os tipos'),
+        ...[...new Set([...data.categories,...(category?[category]:[])])].map(name=>el('option',{value:name},name)))
+      categoryInput.value=category
+      const filters=el('form',{class:'actions'},el('label',{for:'expense-year'},'Ano de competência'),yearInput,
+        el('label',{for:'expense-category'},'Tipo de gasto'),categoryInput,el('button',{type:'submit'},'Aplicar filtros'))
+      filters.onsubmit=event=>{
+        event.preventDefault()
+        navigate('despesas',{year:yearInput.value,category:categoryInput.value})
+      }
+      main.replaceChildren(intro('Despesas da Câmara','Cota parlamentar por ano de competência e tipo de gasto.'),filters,
+        el('p',{class:'coverage-note'},'Cobertura parcial. A soma exclui despesas com valores pendentes. A ausência de registros no recorte não indica ausência de gastos.'),
+        el('p',{},`Total contabilizado: ${value(data.total)} · ${digits.format(data.records)} registros · ${digits.format(data.pending)} pendentes`),
+        ...(data.records?[
+          table('Por tipo de gasto',data.breakdown.map(row=>[row.category,row.total,row.pending])),
+          ...(data.months.length?[table('Evolução mensal',data.months.map(row=>[String(row.month).padStart(2,'0')+'/'+year,row.total,row.pending]))]:[]),
+          ...(data.ranking.length?[table('Até 20 representantes por valor contabilizado',data.ranking.map(row=>[
+            link(row.name||('Representante '+row.owner),'#politician/'+encodeURIComponent(row.owner)+'/expense'),row.total,row.pending]))]:[])
+        ]:[empty('O índice ainda não contém despesas neste recorte.')]),link('Consultar registros e comprovantes','#registros/expense'))
     }
     else if(page==='quem-somos'){
       main.replaceChildren(intro('Quem somos','Por que criei o ObservaBR'),

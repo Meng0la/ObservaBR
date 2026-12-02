@@ -1,5 +1,9 @@
 # Continuidade — ObservaBR
 
+## Painel de despesas por categoria — 02/12/2026
+
+A branch `feat/expense-dashboard` adiciona `#despesas` e a consulta pública `/api/expenses/dashboard`, com recorte anual por competência, filtro por categoria, totais, evolução mensal e até 20 representantes. A consulta usa a projeção financeira existente, conta pendências separadamente e preserva a cobertura parcial. A rota usa transação somente de leitura, timeout SQL e limites de chamadas e de concorrência. A entrega dispensa migration e pode ser revertida pelo commit. O aprofundamento do Entenda o Brasil e o dossiê seguem como próximas etapas.
+
 ## Primeira entrega editorial — 02/12/2026
 
 A branch `feat/editorial-home` atualiza a entrada do Panorama, acrescenta a página `#quem-somos` e explica no rodapé compartilhado o intervalo entre evento, publicação oficial, coleta e processamento. O aviso aponta para Fontes e cobertura. Build e typecheck passaram. O painel agregado de despesas, o aprofundamento do Entenda o Brasil e o dossiê são entregas seguintes. Esta etapa altera apenas a interface e a documentação, com rollback pela reversão do diff.
