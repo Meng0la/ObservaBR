@@ -29,7 +29,7 @@ function portrait(person,profile=false) {
 const fieldNames = {uf:'UF',party:'Partido',category:'Categoria',supplier:'Fornecedor',vote:'Voto registrado',
   voteId:'Identificador da votação',year:'Ano',month:'Mês',body:'Órgão legislativo',number:'Número',type:'Tipo',gross:'Valor bruto',withheld:'Glosa',cnpj:'CNPJ',
   summary:'Ementa',object:'Objeto votado',description:'Descrição oficial',result:'Aprovação (código da fonte)',registered:'Registro do voto',deputy:'Nome parlamentar',proposalId:'Identificador da proposição'}
-const navItems=[['panorama','overview','Panorama'],['pesquisa','search','Pesquisa global'],['registros/politician','politician','Representantes'],['registros/expense','expense','Despesas'],['registros/proposal','proposal','Proposições'],['registros/vote','vote','Votações'],['entenda','globe','Entenda o Brasil'],['fontes','sources','Fontes e cobertura']]
+const navItems=[['panorama','overview','Panorama'],['pesquisa','search','Pesquisa global'],['registros/politician','politician','Representantes'],['despesas','expense','Despesas'],['registros/proposal','proposal','Proposições'],['registros/vote','vote','Votações'],['entenda','globe','Entenda o Brasil'],['fontes','sources','Fontes e cobertura']]
 const nav=document.querySelector('#nav')
 nav.append(...navItems.map(([path,symbol,label])=>el('a',{href:'#'+path},icon(symbol),label)))
 const theme=document.querySelector('#theme')
@@ -305,7 +305,7 @@ async function render(){
   const params=new URLSearchParams(query)
   const [page,rawId,rawTab,view]=path.split('/')
   search.q.value=params.get('q')||''
-  const current=page==='politician'?'registros/politician':page==='registro'?'registros/'+rawId:path
+  const current=(page==='registros'||page==='registro')&&rawId==='expense'?'despesas':page==='politician'?'registros/politician':page==='registro'?'registros/'+rawId:path
   for(const item of nav.children){if(item.hash==='#'+current)item.setAttribute('aria-current','page');else item.removeAttribute('aria-current')}
   main.className=page==='panorama'?'home':page==='politician'?'profile-page':page==='entenda'?'education-page':''
   main.setAttribute('aria-busy','true')
@@ -344,21 +344,29 @@ async function render(){
       const table=(label,rows)=>panel(label,el('div',{class:'table-wrap'},el('table',{},
         el('thead',{},el('tr',{},...['Recorte','Valor contabilizado','Pendentes'].map(title=>el('th',{scope:'col'},title)))),
         el('tbody',{},...rows.map(([name,total,pending])=>el('tr',{},el('td',{},name),el('td',{class:'mono numeric'},value(total)),el('td',{class:'mono numeric'},digits.format(pending))))))))
-      const yearInput=el('input',{id:'expense-year',name:'year',type:'number',min:2008,max:new Date().getFullYear(),value:year,required:true})
+      const currentYear=new Date().getFullYear()
+      const yearInput=el('select',{id:'expense-year',name:'year'},...Array.from({length:currentYear-2008+1},(_,index)=>{
+        const option=String(currentYear-index)
+        return el('option',{value:option},option)
+      }))
+      yearInput.value=year
       const categoryInput=el('select',{id:'expense-category',name:'category'},el('option',{value:''},'Todos os tipos'),
         ...[...new Set([...data.categories,...(category?[category]:[])])].map(name=>el('option',{value:name},name)))
       categoryInput.value=category
-      const filters=el('form',{class:'actions'},el('label',{for:'expense-year'},'Ano de competência'),yearInput,
-        el('label',{for:'expense-category'},'Tipo de gasto'),categoryInput,el('button',{type:'submit'},'Aplicar filtros'))
-      filters.onsubmit=event=>{
-        event.preventDefault()
-        navigate('despesas',{year:yearInput.value,category:categoryInput.value})
-      }
+      const filters=el('div',{class:'filters expense-filters',role:'group','aria-label':'Filtros do painel'},
+        el('label',{},'Ano de competência',yearInput),el('label',{},'Tipo de gasto',categoryInput),
+        link('Limpar filtros','#despesas','text-link'))
+      yearInput.onchange=()=>navigate('despesas',{year:yearInput.value})
+      categoryInput.onchange=()=>navigate('despesas',{year,category:categoryInput.value})
+      const indicators=el('dl',{class:'expense-indicators'},
+        ...[['Valor contabilizado',value(data.total)],['Registros no recorte',digits.format(data.records)],['Fora da soma',digits.format(data.pending)]]
+          .map(([label,amount])=>el('div',{},el('dt',{},label),el('dd',{class:'mono'},amount))))
       main.replaceChildren(intro('Despesas da Câmara','Cota parlamentar por ano de competência e tipo de gasto.'),filters,
         el('p',{class:'coverage-note'},'Cobertura parcial. A soma exclui despesas com valores pendentes. A ausência de registros no recorte não indica ausência de gastos.'),
-        el('p',{},`Total contabilizado: ${value(data.total)} · ${digits.format(data.records)} registros · ${digits.format(data.pending)} pendentes`),
+        indicators,
         ...(data.records?[
-          table('Por tipo de gasto',data.breakdown.map(row=>[row.category,row.total,row.pending])),
+          table('Por tipo de gasto',data.breakdown.map(row=>[
+            link(row.category,'#despesas?'+new URLSearchParams({year,category:row.category})),row.total,row.pending])),
           ...(data.months.length?[table('Evolução mensal',data.months.map(row=>[String(row.month).padStart(2,'0')+'/'+year,row.total,row.pending]))]:[]),
           ...(data.ranking.length?[table('Até 20 representantes por valor contabilizado',data.ranking.map(row=>[
             link(row.name||('Representante '+row.owner),'#politician/'+encodeURIComponent(row.owner)+'/expense'),row.total,row.pending]))]:[])

@@ -123,6 +123,12 @@ td small {margin-top:.2rem}
 .activity-section .source-button {font-size:var(--type-caption)}
 .tabs,.actions,.filters {display:flex;align-items:center;gap:var(--s3);flex-wrap:wrap}
 .actions {font-size:var(--type-label);color:var(--muted)}
+.expense-filters {align-items:end;margin-block:var(--s4)}
+.expense-filters label {display:grid;gap:var(--s2);min-width:0}
+.expense-filters select {max-width:min(100%,28rem)}
+.expense-indicators {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:var(--s4);padding-block:var(--s4);border-block:1px solid var(--line)}
+.expense-indicators dt {color:var(--muted);font-size:var(--type-label)}
+.expense-indicators dd {margin:var(--s2) 0 0;font-size:clamp(1.1rem,2vw,1.5rem);overflow-wrap:anywhere}
 .actions .button {text-decoration:none}
 .filters {align-items:flex-end;padding:var(--s4) 0;border-block:1px solid var(--line);gap:.75rem}
 .filters label {display:grid;gap:.3rem;min-width:0;color:var(--muted);font-size:var(--type-label)}
