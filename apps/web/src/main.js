@@ -341,8 +341,12 @@ async function render(){
       if(signal.aborted)return
       const currency=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'})
       const value=amount=>amount===null?'—':currency.format(amount)
-      const table=(label,rows)=>panel(label,el('div',{class:'table-wrap'},el('table',{},
-        el('thead',{},el('tr',{},...['Recorte','Valor contabilizado','Pendentes'].map(title=>el('th',{scope:'col'},title)))),
+      const categoryLabel=name=>name===name.toLocaleUpperCase('pt-BR')
+        ?name.toLocaleLowerCase('pt-BR').replace(/^./u,letter=>letter.toLocaleUpperCase('pt-BR')).replace(/\bsigepa\b/gu,'SIGEPA').replace(/\s*,\s*/gu,', ').replace(/\.$/u,'')
+        :name
+      const table=(label,dimension,rows)=>panel(label,el('div',{class:'table-wrap'},el('table',{class:'expense-table'},
+        el('thead',{},el('tr',{},el('th',{scope:'col'},dimension),
+          el('th',{scope:'col',class:'numeric'},'Valor contabilizado'),el('th',{scope:'col',class:'numeric'},'Pendentes'))),
         el('tbody',{},...rows.map(([name,total,pending])=>el('tr',{},el('td',{},name),el('td',{class:'mono numeric'},value(total)),el('td',{class:'mono numeric'},digits.format(pending))))))))
       const currentYear=new Date().getFullYear()
       const yearInput=el('select',{id:'expense-year',name:'year'},...Array.from({length:currentYear-2008+1},(_,index)=>{
@@ -351,7 +355,7 @@ async function render(){
       }))
       yearInput.value=year
       const categoryInput=el('select',{id:'expense-category',name:'category'},el('option',{value:''},'Todos os tipos'),
-        ...[...new Set([...data.categories,...(category?[category]:[])])].map(name=>el('option',{value:name},name)))
+        ...[...new Set([...data.categories,...(category?[category]:[])])].map(name=>el('option',{value:name},categoryLabel(name))))
       categoryInput.value=category
       const filters=el('div',{class:'filters expense-filters',role:'group','aria-label':'Filtros do painel'},
         el('label',{},'Ano de competência',yearInput),el('label',{},'Tipo de gasto',categoryInput),
@@ -365,10 +369,10 @@ async function render(){
         el('p',{class:'coverage-note'},'Cobertura parcial. A soma exclui despesas com valores pendentes. A ausência de registros no recorte não indica ausência de gastos.'),
         indicators,
         ...(data.records?[
-          table('Por tipo de gasto',data.breakdown.map(row=>[
-            link(row.category,'#despesas?'+new URLSearchParams({year,category:row.category})),row.total,row.pending])),
-          ...(data.months.length?[table('Evolução mensal',data.months.map(row=>[String(row.month).padStart(2,'0')+'/'+year,row.total,row.pending]))]:[]),
-          ...(data.ranking.length?[table('Até 20 representantes por valor contabilizado',data.ranking.map(row=>[
+          table('Por tipo de gasto','Tipo de gasto',data.breakdown.map(row=>[
+            link(categoryLabel(row.category),'#despesas?'+new URLSearchParams({year,category:row.category})),row.total,row.pending])),
+          ...(data.months.length?[table('Evolução mensal','Competência',data.months.map(row=>[String(row.month).padStart(2,'0')+'/'+year,row.total,row.pending]))]:[]),
+          ...(data.ranking.length?[table('Até 20 representantes por valor contabilizado','Representante',data.ranking.map(row=>[
             link(row.name||('Representante '+row.owner),'#politician/'+encodeURIComponent(row.owner)+'/expense'),row.total,row.pending]))]:[])
         ]:[empty('O índice ainda não contém despesas neste recorte.')]),link('Consultar registros e comprovantes','#registros/expense'))
     }
