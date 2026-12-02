@@ -1,4 +1,13 @@
 # Continuidade — ObservaBR
+
+## Verificação pós-atualização — 02/12/2026
+
+`origin/main` está em `4a89de6` (PR nº 20). A API pública no Render permanece saudável no deploy `dep-dc7e84dg1s2s73bav6tg`, commit `fff367a`: `/api/health`, `/api/summary`, consulta de despesas e histórico responderam HTTP 200, sem logs de nível error nas 24 horas verificadas. Os cinco commits posteriores concentram workflows, scripts e documentação de arquivo/R2; a única diferença em `apps/api/app.ts` extrai a SQL do resumo para uma constante exportada, sem alterar o contrato ou o resultado da rota. Nenhum deploy foi executado nesta verificação.
+
+O Supabase remoto contém as 11 migrations canônicas do repositório, 17 tabelas de aplicação com RLS e zero achados nos advisors de segurança e saúde. Baseline de leitura: 52.994 registros, 27.288 despesas, 1.056 documentos-fonte, zero jobs running e banco com 208.484.019 bytes. Pela mesma expressão financeira da API, as despesas se dividem em 13.864 `verified` (50,81%), 6.002 `source_consistent` (22,00%) e 7.422 `pending` (27,20%). O advisor de desempenho ainda informa dez FKs sem índice e quatro índices sem uso; são sinais para medição, não autorização para criar/remover índices e consumir armazenamento no plano gratuito.
+
+Validação limpa da `main`: typecheck e build aprovados; 78 testes, com 53 aprovados, 25 integrações condicionais ignoradas sem banco configurado e zero falhas; `git diff --check` limpo. A branch local `hotfix/ceap-financial` foi preservada com todo o trabalho não commitado, mas está 17 commits atrás e dois à frente da `main`; não reutilizá-la para nova entrega sem conciliação explícita. Correções de continuidade seguem na branch limpa `fix/post-update-consistency`. Nenhuma migration, escrita remota, coleta, deploy ou alteração de configuração foi realizada.
+
 ## Scout autônomo — implementação em branch (30/11/2026)
 Branch `scout-autonomous-continuity`: controlador BACKFILL/SYNC em implementação. O BACKFILL encadeia lotes de até 100 tarefas, 100 requisições e 600 segundos sob orçamento global; quando não restam tarefas históricas, a mesma sessão executa um lote SYNC reduzido e encerra. O workflow preserva cron, execução manual, `OBSERVABR_COLLECTION_ENABLED`, grupo de concorrência e advisory lock. Cancelar a execução corrente e definir a variável como `false` interrompe a continuidade e novos disparos.
 
