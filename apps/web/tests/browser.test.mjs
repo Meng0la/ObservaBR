@@ -9,7 +9,7 @@ const fixture = {kind:'politician',id:'teste',title:'Parlamentar de teste',owner
   date:null,amount:null,data:{uf:'DF',party:'TESTE'},api_url:'https://dadosabertos.camara.leg.br',
   source_url:'https://dadosabertos.camara.leg.br',field:'/dados/0',collector_version:'teste',sha256:'a'.repeat(64)}
 
-test('panorama, perfil, fonte original, consulta e navegação móvel',async t=>{
+test('panorama, perfil, fonte original, consulta, Quem somos e navegação móvel',async t=>{
   const server=await preview({root:fileURLToPath(new URL('..',import.meta.url)),preview:{host:'127.0.0.1',port:0},logLevel:'silent'})
   t.after(()=>server.close())
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN || undefined})
@@ -28,7 +28,9 @@ test('panorama, perfil, fonte original, consulta e navegação móvel',async t=>
     return route.fulfill({json:data})
   })
   await page.goto(server.resolvedUrls.local[0])
-  await page.getByRole('heading',{name:/A atividade pública,.*à vista de todos/i}).waitFor()
+  await page.getByRole('heading',{name:'Acompanhe o trabalho da Câmara dos Deputados',exact:true}).waitFor()
+  await page.locator('main').getByRole('link',{name:'Quem somos',exact:true}).waitFor()
+  await page.getByRole('complementary',{name:'Atualização dos dados'}).getByText('Dados atualizados em lotes.',{exact:true}).waitFor()
   await page.locator('.maplibregl-canvas').waitFor()
   await page.waitForTimeout(1500)
   assert.equal(await page.getByText('Mapa indisponível.',{exact:false}).count(),0)
@@ -43,6 +45,11 @@ test('panorama, perfil, fonte original, consulta e navegação móvel',async t=>
   await page.getByLabel('Pesquisa global',{exact:true}).press('Enter')
   await page.getByRole('heading',{name:'Pesquisa global'}).waitFor()
   await page.getByRole('link',{name:fixture.title,exact:true}).waitFor()
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
+  await page.locator('footer').getByRole('link',{name:'Quem somos',exact:true}).click()
+  await page.getByRole('heading',{name:'Quem somos',exact:true}).waitFor()
+  await page.locator('main').getByText('Por que criei o ObservaBR',{exact:true}).waitFor()
+  await page.locator('main').getByRole('link',{name:'Solicitar uma correção',exact:true}).waitFor()
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
   assert.deepEqual(errors,[])
 })
