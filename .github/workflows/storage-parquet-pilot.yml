@@ -61,13 +61,20 @@ jobs:
           NODE_EXTRA_CA_CERTS: ${{ github.workspace }}/infrastructure/certs/supabase-prod-ca-2021.crt
           EXPORT_YEAR: ${{ inputs.year }}
           EXPORT_MONTH: ${{ inputs.month }}
+          EXPORT_MODE: ${{ inputs.mode }}
         run: |
           set -euo pipefail
           export EXPORT_JSON="$RUNNER_TEMP/storage-pilot/input.json"
           node scripts/storage/export-expenses.ts
       - name: Gerar Parquet e verificar cada linha
+        env:
+          MODE: ${{ inputs.mode }}
+        shell: bash
         run: |
-          "$RUNNER_TEMP/storage-venv/bin/python" scripts/storage/expense_parquet.py --source "$RUNNER_TEMP/storage-pilot/input.json" --output "$RUNNER_TEMP/storage-pilot/output"
+          set -euo pipefail
+          flags=()
+          case "$MODE" in dry-run) flags+=(--dense-dry-run) ;; publish) ;; *) exit 1 ;; esac
+          "$RUNNER_TEMP/storage-venv/bin/python" scripts/storage/expense_parquet.py --source "$RUNNER_TEMP/storage-pilot/input.json" --output "$RUNNER_TEMP/storage-pilot/output" "${flags[@]}"
       - name: Publicar objetos privados e verificar download
         if: inputs.mode == 'publish'
         env:

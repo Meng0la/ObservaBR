@@ -24,6 +24,8 @@ COLUMNS = (
 NAMES = tuple(name for name, _ in COLUMNS)
 HASH = re.compile(r"[0-9a-f]{64}")
 MONEY = re.compile(r"-?\d{1,16}(?:\.\d{1,2})?")
+MAX_ROWS = 5000
+DENSE_DRY_RUN_ROWS = 10000
 STAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z")
 
 
@@ -43,13 +45,13 @@ def money(value):
     return Decimal(value).quantize(Decimal("0.01"))
 
 
-def normalize(payload):
+def normalize(payload, *, dense_dry_run=False):
     check(set(payload) == {"schemaVersion", "source", "kind", "year", "month", "rows"}, "unexpected envelope")
     year, month = payload["year"], payload["month"]
     check(payload["schemaVersion"] == 1 and payload["source"] == "camara" and payload["kind"] == "expense", "invalid dataset")
     check(type(year) is int and year in (2023, 2024, 2025, 2026) and type(month) is int and 1 <= month <= 12, "invalid scope")
     rows = payload["rows"]
-    check(isinstance(rows, list) and 0 < len(rows) <= 5000, "row budget exceeded")
+    check(isinstance(rows, list) and 0 < len(rows) <= (DENSE_DRY_RUN_ROWS if dense_dry_run else MAX_ROWS), "row budget exceeded")
     result, ids = [], set()
     for row in rows:
         check(set(row) == set(NAMES), "unexpected projection columns")
@@ -93,11 +95,11 @@ def normalize(payload):
     return sorted(result, key=lambda row: row[0])
 
 
-def create_parquet(source, output):
+def create_parquet(source, output, *, dense_dry_run=False):
     check(source.stat().st_size <= 16*1024*1024, "JSON budget exceeded")
     raw = source.read_bytes()
     payload = json.loads(raw)
-    expected = normalize(payload)
+    expected = normalize(payload, dense_dry_run=dense_dry_run)
     output = output.resolve()
     output.mkdir(mode=0o700, exist_ok=False)
     previous = Path.cwd()
@@ -162,12 +164,34 @@ def self_test():
             except ValueError:
                 continue
             raise ValueError("invalid fixture accepted")
+        dense = [
+            dict((row, pending, negative)[i % 3], id=f"{i:064x}")
+            for i in range(DENSE_DRY_RUN_ROWS)
+        ]
+        src.write_text(json.dumps(dict(payload, rows=dense)), encoding="utf-8")
+        try:
+            create_parquet(src, root / "default-overflow")
+        except ValueError as error:
+            check(str(error) == "row budget exceeded", "wrong default limit rejection")
+        else:
+            raise ValueError("default export accepted the dense fixture")
+        scaled = create_parquet(src, root / "dense", dense_dry_run=True)
+        check(scaled["rows"] == DENSE_DRY_RUN_ROWS and scaled["pending"] == 3333
+              and scaled["sumPublished"] == "25841.00"
+              and scaled["sumOriginal"] == "-72503.00", "dense fixture totals differ")
+        try:
+            normalize(dict(payload, rows=[*dense, row]), dense_dry_run=True)
+        except ValueError as error:
+            check(str(error) == "row budget exceeded", "wrong dense limit rejection")
+        else:
+            raise ValueError("dense export accepted overflow")
     print("STORAGE_SELF_TEST_OK")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--dense-dry-run", action="store_true")
     parser.add_argument("--source", type=Path)
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
@@ -175,4 +199,4 @@ if __name__ == "__main__":
         self_test()
     else:
         check(args.source is not None and args.output is not None, "source/output required")
-        create_parquet(args.source, args.output)
+        create_parquet(args.source, args.output, dense_dry_run=args.dense_dry_run)
