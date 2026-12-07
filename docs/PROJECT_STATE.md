@@ -1,5 +1,11 @@
 # Continuidade — ObservaBR
 
+## Piloto mensal em modo de simulação — 06/12/2026
+
+Na main, o [dry-run de novembro/2026](https://github.com/Meng0la/ObservaBR/actions/runs/47648986192) validou a equivalência linha a linha de 1.695 despesas: 392 pendentes permaneceram com valor efetivo nulo. A consulta independente ao PostgreSQL coincidiu com o manifesto: R$ 1.366.617,56 de valores publicáveis e -R$ 1.850.850,48 na soma dos valores brutos, que têm significado diferente. JSON: 1.368.941 B; Parquet: 106.279 B. Cobertura do índice é parcial. O dry-run não escreveu objetos no R2. A [restauração independente do backup](https://github.com/Meng0la/ObservaBR/actions/runs/47648504736) já tinha validado 283.866 linhas nas 17 tabelas; o acesso temporário foi desativado.
+
+Nesta branch, o piloto de **uma competência** permite até 10.000 linhas apenas em dry-run e mantém o limite de 5.000 em publish, no lote e no catálogo. Permanecem os limites de bytes; não há truncamento, migração, mudança de API/coleta, deploy ou exclusão. A validação DuckDB com 10.000 linhas sintéticas passa, e 10.001 falham. O banco contém 60.027 despesas; seis competências de 2026 excedem 5.000, com pico de 8.006 em maio. O limite integral de 50.000 do catálogo/híbrido não foi alterado. Após revisão do mantenedor, executar maio em dry-run e comparar contagens, pendências, valores e evidências antes de discutir publicação privada. Reverter o diff desativa a modalidade ampliada. Ver DATA_ENGINEERING_VALIDATION.md.
+
 ## Painel de despesas por categoria — 02/12/2026
 
 A branch `feat/expense-dashboard` adiciona `#despesas` e a consulta pública `/api/expenses/dashboard`, com recorte anual por competência, filtro por categoria, totais, evolução mensal e até 20 representantes. A consulta usa a projeção financeira existente, conta pendências separadamente e preserva a cobertura parcial. A rota usa transação somente de leitura, timeout SQL e limites de chamadas e de concorrência. A entrega dispensa migration e pode ser revertida pelo commit. O aprofundamento do Entenda o Brasil e o dossiê seguem como próximas etapas.
