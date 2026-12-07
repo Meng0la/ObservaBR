@@ -1,5 +1,9 @@
 # Continuidade — ObservaBR
 
+## Panorama sob demanda — 07/12/2026
+
+A abertura renderiza busca e atalhos sem consultas à API. O botão de indicadores carrega o resumo e o mapa, e as listagens são consultadas ao navegar. Contratos da API e limites de paginação permanecem. Publicação pelo fluxo regular, sem migration. Rollback pela reversão do commit.
+
 ## Segurança antes da divulgação — 07/12/2026
 
 Atualização de manutenção do lockfile para `minimatch` 11.0.10. Uma amostra de 125 registros públicos em cinco categorias não apresentou CPF formatado ou os campos sensíveis pesquisados com valor textual. A amostra cobre a primeira página de cada categoria. A configuração de exposição e tokens do R2 e a identificação de cliente para os limites de fila no Render seguem para verificação operacional. Publicação após revisão do PR, sem migrations. Rollback pela reversão do commit.

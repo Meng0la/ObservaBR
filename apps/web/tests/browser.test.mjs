@@ -16,10 +16,12 @@ test('panorama, perfil, fonte original, consulta, Quem somos e navegação móve
   t.after(()=>browser.close())
   const page=await browser.newPage()
   const errors=[]
+  const apiRequests=[]
   page.on('pageerror',e=>errors.push(e.message))
   page.on('console',message=>{if(message.type()==='error')errors.push(message.text())})
   await page.route('**/api/**',async route=>{
     const url=new URL(route.request().url())
+    apiRequests.push(url.pathname)
     let data
     if(url.pathname==='/api/summary')data={counts:{politician:1,expense:0,proposal:0,vote:0,ballot:0},states:[{uf:'DF',count:1}],jobs:[],lastVerified:null}
     else if(url.pathname==='/api/records/politician/teste')data=fixture
@@ -31,7 +33,10 @@ test('panorama, perfil, fonte original, consulta, Quem somos e navegação móve
   await page.getByRole('heading',{name:'Acompanhe o trabalho da Câmara dos Deputados',exact:true}).waitFor()
   await page.locator('main').getByRole('link',{name:'Quem somos',exact:true}).waitFor()
   await page.getByRole('complementary',{name:'Atualização dos dados'}).getByText('Dados atualizados em lotes.',{exact:true}).waitFor()
+  assert.deepEqual(apiRequests,[])
+  await page.getByRole('button',{name:'Carregar indicadores e mapa'}).click()
   await page.locator('.maplibregl-canvas').waitFor()
+  assert.deepEqual(apiRequests,['/api/summary'])
   await page.waitForTimeout(1500)
   assert.equal(await page.getByText('Mapa indisponível.',{exact:false}).count(),0)
   await page.getByLabel('Consultar representantes por UF').selectOption('DF')

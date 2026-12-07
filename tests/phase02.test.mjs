@@ -109,6 +109,8 @@ test('Fase 02 · temas, resoluções, contraste de texto, capturas e teclado', {
         await page.waitForTimeout(2200)
         await openRoute(page, hash)
         if (name === 'home') {
+          const load=page.getByRole('button',{name:'Carregar indicadores e mapa'})
+          if(await load.isVisible())await load.click()
           await page.locator('.maplibregl-canvas').waitFor().catch(async error=>{
             await page.screenshot({path:join(output,'map-failure.png'),fullPage:true})
             console.error(JSON.stringify({theme,width,errors,content:await page.locator('main').innerText()}))
@@ -139,6 +141,8 @@ test('Fase 02 · temas, resoluções, contraste de texto, capturas e teclado', {
   assert.deepEqual([...new Set(errors)], [], 'Erros de execução no navegador')
 
   await openRoute(page, 'panorama')
+  const load=page.getByRole('button',{name:'Carregar indicadores e mapa'})
+  if(await load.isVisible())await load.click()
   const summary = await (await context.request.get(new URL('/api/summary', base).href)).json()
   const geo = await (await context.request.get(new URL('/geo/uf.geojson', base).href)).json()
   assert.equal(new Set(geo.features.map(f => f.properties.codarea)).size, 27)

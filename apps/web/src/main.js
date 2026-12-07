@@ -98,10 +98,9 @@ function jobList(rows) {
     el('div',{},el('strong',{},names[job.kind] || job.kind),el('small',{},brDate(job.updated_at))),
     el('span',{class:'badge '+job.status},statusLabel[job.status]||job.status))))
 }
-async function dashboard(signal) {
-  const requests=await Promise.allSettled(['/api/summary','/api/records?kind=vote','/api/records?kind=expense','/api/records?kind=proposal'].map(url=>read(url,signal)))
+async function loadPanoramaOverview(host,signal) {
+  const data=await read('/api/summary',signal)
   if(signal.aborted)return
-  const data=requests[0].status==='fulfilled'?requests[0].value:null
   const states=data?.states||[]
   const choose=uf=>navigate('registros/politician',{uf})
   const select=el('select',{'aria-label':'Consultar representantes por UF',onchange:e=>{if(e.target.value)choose(e.target.value)}},
@@ -110,31 +109,42 @@ async function dashboard(signal) {
   const map=el('section',{class:'map-panel'},sectionTitle('Representação no índice',select),
     el('div',{class:'map-stage'},mapHost),
     el('div',{class:'map-foot'},el('span',{},el('i',{class:'swatch'}),' Com registros'),el('span',{},el('i',{class:'swatch off'}),' Sem registros'),sourceLink('Malha IBGE',origin)))
-  const find=el('form',{class:'home-search',role:'search'},el('label',{for:'home-query'},'Encontre um representante'),
-    el('div',{},el('input',{id:'home-query',name:'q',type:'search',placeholder:'Nome parlamentar, partido ou estado',maxlength:120}),el('button',{type:'submit'},'Pesquisar')))
-  find.onsubmit=e=>{e.preventDefault();navigate('registros/politician',{q:new FormData(find).get('q')})}
   const labels={politician:'Representantes indexados',expense:'Despesas indexadas',proposal:'Proposições vinculadas',vote:'Votações coletadas',ballot:'Votos nominais disponíveis'}
   const metrics=el('section',{class:'metrics','aria-label':'Indicadores indexados'},...Object.entries(labels).map(([kind,label])=>
     el('a',{href:'#registros/'+kind,class:'metric'},el('strong',{},data?digits.format((kind==='proposal'?data.counts.proposalLinks:data.counts[kind])??data.counts[kind]??0):'—'),el('span',{},label))))
+  const coverage=el('aside',{class:'coverage-copy'},el('p',{class:'eyebrow'},'O alcance dos dados'),el('h2',{},'Cobertura do índice'),
+    el('p',{class:'coverage-note'},'A cobertura é parcial e varia por período. Valores financeiros com divergências pendentes ficam fora dos totais.'),
+    link('Consultar fontes e períodos','#fontes','text-link'),
+    el('p',{class:'stamp'},data.lastVerified?'Índice verificado em '+brDate(data.lastVerified):'Sem verificação registrada'))
+  host.replaceChildren(metrics,el('div',{class:'coverage-layout'},coverage,map))
+  drawMap(mapHost,states,choose,signal).catch(()=>{if(!signal.aborted)mapHost.replaceChildren(empty('Mapa indisponível. Consulte pela lista de UFs.'))})
+}
+
+function dashboard(signal) {
+  const find=el('form',{class:'home-search',role:'search'},el('label',{for:'home-query'},'Encontre um representante'),
+    el('div',{},el('input',{id:'home-query',name:'q',type:'search',placeholder:'Nome parlamentar, partido ou estado',maxlength:120}),el('button',{type:'submit'},'Pesquisar')))
+  find.onsubmit=e=>{e.preventDefault();navigate('registros/politician',{q:new FormData(find).get('q')})}
   const hero=el('header',{class:'home-hero'},el('div',{},el('p',{class:'eyebrow'},'Observatório de dados públicos'),
     el('h1',{},'Acompanhe o trabalho da Câmara dos Deputados'),
     el('p',{},'Veja como os deputados votam, o que propõem e em que gastam a cota parlamentar. Os registros levam à fonte oficial.'),
     el('div',{class:'actions'},link('Painel de despesas','#despesas'),link('Entenda o Brasil','#entenda'),link('Quem somos','#quem-somos'))),find)
-  const coverage=el('aside',{class:'coverage-copy'},el('p',{class:'eyebrow'},'O alcance dos dados'),el('h2',{},'Uma fonte integrada.\nCobertura em construção.'),
-    el('p',{},'Dados Abertos da Câmara dos Deputados. O mapa localiza as UFs dos deputados federais indexados.'),
-    el('p',{class:'coverage-note'},'A cobertura é parcial e varia por período. Valores financeiros com divergências pendentes ficam fora dos totais.'),
-    link('Consultar fontes e períodos','#fontes','text-link'),
-    el('p',{class:'stamp'},data?.lastVerified?'Índice verificado em '+brDate(data.lastVerified):data?'Sem verificação registrada':'API indisponível'))
-  const section=(index,title,kind)=>{
-    const result=requests[index]
-    return el('section',{class:'activity-section'},sectionTitle(title,link('Ver todos','#registros/'+kind)),
-      result.status==='fulfilled'?recordsTable(result.value.items.slice(0,4)):empty('Consulta indisponível. Tente novamente.'))
-  }
-  main.replaceChildren(hero,metrics,el('div',{class:'coverage-layout'},coverage,map),
-    el('div',{class:'activity-grid'},section(1,'Decisões legislativas recentes','vote'),section(2,'Registros financeiros disponíveis','expense')),
-    section(3,'Proposições no índice','proposal'))
-  if(!data)main.prepend(el('div',{class:'notice',role:'status'},'Índice indisponível. ',button('Tentar novamente',render,'text-button')))
-  drawMap(mapHost,states,choose,signal).catch(()=>{if(!signal.aborted)mapHost.replaceChildren(empty('Mapa indisponível. Consulte pela lista de UFs.'))})
+  const result=el('div',{id:'panorama-overview'})
+  const load=button('Carregar indicadores e mapa',async()=>{
+    load.disabled=true
+    result.replaceChildren(el('p',{role:'status'},'Carregando indicadores…'))
+    try{
+      await loadPanoramaOverview(result,signal)
+      if(!signal.aborted)load.remove()
+    }catch{
+      if(signal.aborted)return
+      result.replaceChildren(el('p',{role:'status'},'Indicadores indisponíveis. Tente novamente.'))
+      load.disabled=false
+    }
+  })
+  load.setAttribute('aria-controls',result.id)
+  main.replaceChildren(hero,el('div',{class:'actions'},
+    link('Consultar votações','#registros/vote'),link('Consultar proposições','#registros/proposal')),
+    panel('Indicadores e mapa',el('div',{},load,result)))
 }
 
 function filters(kind,params,path,parties=[]) {
