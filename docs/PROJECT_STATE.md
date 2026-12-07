@@ -1,5 +1,10 @@
 # Continuidade — ObservaBR
 
+## Segurança antes da divulgação — 07/12/2026
+
+Atualização de manutenção do lockfile para `minimatch` 11.0.10. Uma amostra de 125 registros públicos em cinco categorias não apresentou CPF formatado ou os campos sensíveis pesquisados com valor textual. A amostra cobre a primeira página de cada categoria. A configuração de exposição e tokens do R2 e a identificação de cliente para os limites de fila no Render seguem para verificação operacional. Publicação após revisão do PR, sem migrations. Rollback pela reversão do commit.
+
+
 ## Piloto mensal em modo de simulação — 06/12/2026
 
 Na main, o [dry-run de novembro/2026](https://github.com/Meng0la/ObservaBR/actions/runs/47648986192) validou a equivalência linha a linha de 1.695 despesas: 392 pendentes permaneceram com valor efetivo nulo. A consulta independente ao PostgreSQL coincidiu com o manifesto: R$ 1.366.617,56 de valores publicáveis e -R$ 1.850.850,48 na soma dos valores brutos, que têm significado diferente. JSON: 1.368.941 B; Parquet: 106.279 B. Cobertura do índice é parcial. O dry-run não escreveu objetos no R2. A [restauração independente do backup](https://github.com/Meng0la/ObservaBR/actions/runs/47648504736) já tinha validado 283.866 linhas nas 17 tabelas; o acesso temporário foi desativado.
