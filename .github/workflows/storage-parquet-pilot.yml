@@ -73,7 +73,7 @@ jobs:
         run: |
           set -euo pipefail
           flags=()
-          case "$MODE" in dry-run) flags+=(--dense-dry-run) ;; publish) ;; *) exit 1 ;; esac
+          case "$MODE" in dry-run|publish) flags+=(--single-month) ;; *) exit 1 ;; esac
           "$RUNNER_TEMP/storage-venv/bin/python" scripts/storage/expense_parquet.py --source "$RUNNER_TEMP/storage-pilot/input.json" --output "$RUNNER_TEMP/storage-pilot/output" "${flags[@]}"
       - name: Publicar objetos privados e verificar download
         if: inputs.mode == 'publish'
@@ -103,11 +103,18 @@ jobs:
             local file="$1" object="$2" type="$3" expected bytes actual
             expected=$(sha256sum "$file" | cut -d ' ' -f 1)
             bytes=$(wc -c < "$file" | tr -d '[:space:]')
-            if ! "${s3[@]}" put-object --bucket "$R2_BUCKET" --key "$object" --body "$file" --content-type "$type" --metadata "sha256=$expected" --if-none-match '*' > /dev/null; then
-              echo "PUT não concluído; verificando se objeto idêntico já existe"
+            local remote remote_bytes remote_hash head_error="$root/head-error"
+            if remote=$("${s3[@]}" head-object --bucket "$R2_BUCKET" --key "$object" --query '[ContentLength,Metadata.sha256]' --output text 2>"$head_error"); then
+              echo "Objeto existente: verificando sem novo PUT"
+            elif grep -Eq '[(]404[)]|[(]NotFound[)]|[(]NoSuchKey[)]' "$head_error"; then
+              if ! "${s3[@]}" put-object --bucket "$R2_BUCKET" --key "$object" --body "$file" --content-type "$type" --metadata "sha256=$expected" --if-none-match '*' > /dev/null; then
+                echo "PUT não concluído; verificando se objeto idêntico foi publicado"
+              fi
+              remote=$("${s3[@]}" head-object --bucket "$R2_BUCKET" --key "$object" --query '[ContentLength,Metadata.sha256]' --output text)
+            else
+              echo "Não foi possível confirmar se o objeto existe; publicação não iniciada"
+              return 1
             fi
-            local remote remote_bytes remote_hash
-            remote=$("${s3[@]}" head-object --bucket "$R2_BUCKET" --key "$object" --query '[ContentLength,Metadata.sha256]' --output text)
             read -r remote_bytes remote_hash <<< "$remote"
             [[ "$remote_bytes" == "$bytes" && "$remote_hash" == "$expected" ]]
             "${s3[@]}" get-object --bucket "$R2_BUCKET" --key "$object" "$root/recovered" >/dev/null
