@@ -85,6 +85,7 @@ export async function renderVote({main,id,view='contexto',params,signal}){
  const value=await read('/api/votes/'+encodeURIComponent(id),signal)
  if(signal.aborted)return
  const context=value.context
+ const listed=value.record.data
  const title=context?.title||'Votação '+id
  const heading=el('header',{class:'intro'},el('div',{},el('p',{class:'eyebrow'},'Câmara dos Deputados · Votação documentada'),
   el('h1',{},title),el('p',{},context?.mainProposal?.summary||context?.object||value.record.title)),rowSource(value.record))
@@ -93,6 +94,8 @@ export async function renderVote({main,id,view='contexto',params,signal}){
  const body=el('section',{class:'vote-content'})
  main.replaceChildren(heading,nav,body)
  if(!context){
+  if(view==='contexto')body.append(pairs([['Objeto informado pela Câmara',listed?.object],['Órgão',listed?.body],
+   ['Data da sessão',brDate(value.record.date)],['Resultado informado pela Câmara',listed?.description]]))
   body.append(empty('O detalhe contextual ainda não foi indexado. O registro e sua fonte permanecem disponíveis.'),rowSource(value.record))
   const status=el('p',{role:'status'},value.job?'Enriquecimento · '+(statusLabel[value.job.status]||value.job.status):'Coleta complementar disponível sob demanda.')
   let timer

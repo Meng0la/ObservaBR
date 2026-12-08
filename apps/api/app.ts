@@ -13,6 +13,7 @@ import {enrichmentRoutes} from './enrichment.ts'
 import {recordId} from '../../packages/database/record-id.ts'
 import type {HistoryLookup,HistoryRow} from './storage-history.ts'
 import {coverage} from '../../packages/database/coverage.ts'
+import {withBallotContext} from './ballot-context.ts'
 
 const kinds=z.enum(['politician','expense','proposal','vote','ballot'])
 const id=z.string().trim().min(1).max(250)
@@ -34,9 +35,11 @@ const search=z.object({
   uf:z.string().regex(/^[A-Z]{2}$/).optional(),from:z.iso.date().optional(),to:z.iso.date().optional(),
   party:z.string().trim().min(1).max(80).optional(),sort:sort.optional(),
   year:expenseYear.optional(),month:z.coerce.number().int().min(1).max(12).optional(),category:expenseCategory.optional(),
+  includeVoting:z.literal('1').optional(),
   page:z.coerce.number().int().min(1).max(40000).default(1),format:z.enum(['json','csv']).optional()
 }).refine(v=>!v.from||!v.to||v.from<=v.to)
   .refine(v=>(!v.year&&!v.month&&!v.category)||(v.kind==='expense'&&!!v.year))
+  .refine(v=>!v.includeVoting||(v.kind==='ballot'&&!!v.owner))
 // Keep raw accounting values in the index; publish confirmed corrections separately.
 const ceapConsistent=`case when data->>'gross' ~ '^-?[0-9]+([.][0-9]{1,2})?$' and data->>'withheld' ~ '^-?[0-9]+([.][0-9]{1,2})?$' then amount=(data->>'gross')::numeric-(data->>'withheld')::numeric else false end`
 const ceapVerified=`data->'ceap'->>'status'='verified' and data->'ceap'->>'rule'='ceap-csv-v1' and data->'ceap'->>'normalizedNet' ~ '^-?[0-9]+([.][0-9]{1,2})?$' and case when data->'ceap'->>'rawNet' ~ '^-?[0-9]+([.][0-9]{1,2})?$' then amount=(data->'ceap'->>'rawNet')::numeric else false end`
@@ -220,6 +223,7 @@ export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetai
     }
     if(q.format==='csv') return reply.header('Content-Disposition','attachment; filename="observabr-pagina.csv"').type('text/csv; charset=utf-8').send(csv(result.items))
     if(q.format==='json') reply.header('Content-Disposition','attachment; filename="observabr-pagina.json"')
+    if(q.includeVoting)result.items=await withBallotContext(db,result.items)
     return {...result,page:q.page,pageSize:25}
   })
   api.get('/api/records/:kind/:id',async(req,reply)=>{

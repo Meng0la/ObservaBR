@@ -129,3 +129,68 @@ test('painel abre os registros do mesmo recorte e permite nova tentativa após 5
   assert.equal(new URL(await official.getAttribute('href')).hostname,'dadosabertos.camara.leg.br')
   assert.deepEqual(errors,[])
 })
+
+test('perfil distingue o objeto votado, o voto do deputado e o resultado da Câmara',async t=>{
+  const server=await preview({root:fileURLToPath(new URL('..',import.meta.url)),preview:{host:'127.0.0.1',port:0},logLevel:'silent'})
+  t.after(()=>server.close())
+  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN || undefined})
+  t.after(()=>browser.close())
+  const page=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'})
+  const nominal={...fixture,kind:'ballot',id:'ballot-test',owner:'teste',title:'Sim',date:'2026-02-04',
+    data:{voteId:'123-1',vote:'Sim'},voting:{id:'123-1',date:'2026-02-04',body:'Plenário',
+      proposalLabel:'PL 123/2026',proposalSummary:'Dispõe sobre o transporte escolar.',
+      object:'Requerimento de urgência',result:'Aprovado o requerimento'}}
+  const missing={...nominal,id:'ballot-missing',title:'Obstrução',data:{voteId:'123-2',vote:'Obstrução'},voting:null}
+  const cited={...nominal,id:'ballot-cited',title:'Não',data:{voteId:'123-3',vote:'Não'},
+    voting:{id:'123-3',date:'2026-02-03',object:null,result:'Rejeitada a Emenda de Plenário nº 23. Sim: 146; Não: 315.'}}
+  const errors=[]
+  page.on('pageerror',error=>errors.push(error.message))
+  page.on('console',message=>{if(message.type()==='error')errors.push(message.text())})
+  await page.route('**/api/**',route=>{
+    const url=new URL(route.request().url())
+    if(url.pathname==='/api/records/politician/teste')return route.fulfill({json:fixture})
+    if(url.pathname==='/api/records'){
+      assert.equal(url.searchParams.get('owner'),'teste')
+      assert.equal(url.searchParams.get('kind'),'ballot')
+      assert.equal(url.searchParams.get('includeVoting'),'1')
+      return route.fulfill({json:{items:[nominal,cited,missing],total:3}})
+    }
+    if(url.pathname==='/api/votes/123-1')return route.fulfill({json:{
+      record:{...fixture,kind:'vote',id:'123-1',date:'2026-02-04',title:'Requerimento de urgência',
+        data:{object:'Requerimento de urgência',body:'PLEN',description:'Aprovado o requerimento'}},context:null
+    }})
+    return route.abort()
+  })
+  await page.goto(server.resolvedUrls.local[0]+'#politician/teste')
+  await page.getByRole('link',{name:'Votos nominais',exact:true}).click()
+  await page.getByRole('heading',{name:'O que este deputado votou'}).waitFor()
+  const list=page.getByRole('list',{name:'Votos do deputado com contexto'})
+  const first=list.getByRole('listitem').first()
+  await first.getByRole('heading',{name:'PL 123/2026'}).waitFor()
+  for(const value of ['Requerimento de urgência','Sim','Aprovado o requerimento','Dispõe sobre o transporte escolar.',
+    'A decisão é sobre dar prioridade à tramitação da matéria.'])await first.getByText(value,{exact:true}).waitFor()
+  await list.getByText('Objeto não identificado nos dados disponíveis.',{exact:true}).waitFor()
+  await list.getByRole('link',{name:'Consultar votação na Câmara'}).waitFor()
+  const citedItem=list.getByRole('listitem').nth(1)
+  await citedItem.getByText('Objeto citado no resultado oficial',{exact:true}).waitFor()
+  await citedItem.getByRole('heading',{name:'Emenda de Plenário nº 23',exact:true}).waitFor()
+  await citedItem.getByText('Não',{exact:true}).waitFor()
+  await page.getByText('Entenda pauta, requerimento e destaque',{exact:true}).click()
+  await page.getByRole('link',{name:'Glossário de termos legislativos'}).waitFor()
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
+  const screenshots=process.env.OBSERVABR_BALLOT_SCREENSHOTS
+  if(screenshots){
+    await mkdir(screenshots,{recursive:true})
+    await page.screenshot({path:join(screenshots,'votos-mobile-escuro.png'),fullPage:true,animations:'disabled'})
+    await page.setViewportSize({width:1440,height:960})
+    if(await page.locator('html').getAttribute('data-theme')!=='light')await page.locator('#theme').click()
+    await first.getByRole('heading',{name:'PL 123/2026'}).waitFor()
+    await page.screenshot({path:join(screenshots,'votos-desktop-claro.png'),fullPage:true,animations:'disabled'})
+  }
+  await first.getByRole('button',{name:'Ver fonte original'}).click()
+  await page.getByRole('dialog').getByRole('link',{name:'Consultar resposta da API'}).waitFor()
+  await page.getByRole('button',{name:'Fechar'}).click()
+  await first.getByRole('link',{name:'Contexto da votação'}).click()
+  await page.getByText('Resultado informado pela Câmara',{exact:true}).waitFor()
+  assert.deepEqual(errors,[])
+})

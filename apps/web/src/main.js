@@ -156,11 +156,11 @@ function dashboard(signal) {
     panel('Indicadores e mapa',el('div',{},load,result)))
 }
 
-function filters(kind,params,path,parties=[]) {
+function filters(kind,params,path,parties=[],termLabel='Termo') {
   const form=el('form',{class:'filters'})
   const select=el('select',{name:'uf'},el('option',{value:''},'Todas'),...ufs.map(uf=>el('option',{value:uf},uf)))
   select.value=params.get('uf')||''
-  form.append(el('label',{},'Termo',el('input',{name:'q',type:'search',maxlength:120,value:params.get('q')||''})),el('label',{},'UF do representante',select))
+  form.append(el('label',{},termLabel,el('input',{name:'q',type:'search',maxlength:120,value:params.get('q')||''})),el('label',{},'UF do representante',select))
   if(kind==='politician'&&parties.length) {
     const party=el('select',{name:'party','aria-label':'Partido'},el('option',{value:''},'Todos'),...parties.map(value=>el('option',{value},value)))
     party.value=params.get('party')||''
@@ -198,12 +198,13 @@ async function requestCollection(name, box, signal) {
     await show()
   } catch { if(!signal.aborted)box.replaceChildren(empty('Não foi possível solicitar a consulta.'),button('Tentar novamente',()=>requestCollection(name,box,signal))) }
 }
-async function results(kind, owner, params, path, signal) {
+async function results(kind, owner, params, path, signal, renderRows=recordsTable) {
   const query=new URLSearchParams()
   for(const key of ['q','uf','party','sort','from','to','page','voteId']) if(params.get(key)) query.set(key,params.get(key))
   if(kind) query.set('kind',kind)
   if(kind==='expense'&&!owner)for(const key of expenseListKeys)if(params.get(key))query.set(key,params.get(key))
   if(owner) query.set('owner',owner)
+  if(kind==='ballot'&&owner)query.set('includeVoting','1')
   const base='/api/records?'
   let snapshotAt
   const result=await read(base+query,signal,at=>{snapshotAt=at})
@@ -220,7 +221,7 @@ async function results(kind, owner, params, path, signal) {
     const fields=new URLSearchParams(query);fields.set('format',format)
     return el('a',{href:base+fields,download:'observabr.'+format},format.toUpperCase())
   }
-  const box=el('div',{},sectionTitle(digits.format(result.total)+' registros',el('div',{class:'actions'},'Exportar página',exportLink('csv'),exportLink('json'))),recordsTable(result.items),pager)
+  const box=el('div',{},sectionTitle(digits.format(result.total)+' registros',el('div',{class:'actions'},'Exportar página',exportLink('csv'),exportLink('json'))),renderRows(result.items),pager)
   if(snapshotAt)box.prepend(replicaNotice(snapshotAt))
   const term=params.get('q')?.trim()
   if(!owner&&!result.items.length&&term?.length>=3&&term.length<=100&&/^[\p{L}\p{M} '\-]+$/u.test(term)&&(!kind||kind==='politician')){
@@ -280,6 +281,11 @@ async function profile(path,id,tab,params,signal) {
   } else if(tab==='vinculos'){
     content.append(sectionTitle('Vínculo institucional',detail(person)))
     await drawAffiliation(content,person,signal)
+  } else if(tab==='ballot'){
+    const {ballotGuide,deputyBallots}=await import('./deputy-votes.js')
+    if(signal.aborted)return
+    content.append(ballotGuide(),filters(tab,params,path,[],'Buscar no registro nominal'))
+    content.append(await results(tab,id,params,path,signal,deputyBallots))
   } else {
     content.append(filters(tab,params,path),await results(tab,id,params,path,signal))
     if(tab==='expense'){
