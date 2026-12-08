@@ -6,6 +6,53 @@ import {fileURLToPath} from 'node:url'
 import {mkdir} from 'node:fs/promises'
 import {join} from 'node:path'
 
+test('piloto eleitoral filtra candidaturas e separa resultado do vínculo parlamentar',async t=>{
+  const server=await preview({root:fileURLToPath(new URL('..',import.meta.url)),preview:{host:'127.0.0.1',port:0},logLevel:'silent'})
+  t.after(()=>server.close())
+  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN || undefined})
+  t.after(()=>browser.close())
+  const page=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'})
+  const errors=[]
+  const requests=[]
+  page.on('pageerror',error=>errors.push(error.message))
+  page.on('console',message=>{if(message.type()==='error')errors.push(message.text())})
+  await page.route('**/api/**',route=>{
+    requests.push(new URL(route.request().url()).pathname)
+    return route.abort()
+  })
+  const base=server.resolvedUrls.local[0]
+  await page.goto(base+'#candidatos')
+  await page.getByRole('heading',{name:'216 candidaturas',exact:true}).waitFor()
+  const list=page.getByRole('list',{name:'Candidaturas no recorte'})
+  assert.equal(await list.getByRole('listitem').count(),20)
+  await page.getByRole('link',{name:'Próxima',exact:true}).click()
+  await page.getByText('Página 2 de 11').waitFor()
+  await page.getByLabel('Nome ou número').fill('Érika Kokay')
+  await page.getByRole('button',{name:'Filtrar'}).click()
+  await page.getByRole('heading',{name:'1 candidatura',exact:true}).waitFor()
+  await list.getByRole('link',{name:'ERIKA KOKAY',exact:true}).click()
+  await page.getByRole('heading',{name:'ERIKA KOKAY',exact:true}).waitFor()
+  await page.getByRole('heading',{name:'2018',exact:true}).waitFor()
+  assert.equal(await page.getByRole('link',{name:'Votos nominais',exact:true}).getAttribute('href'),'#politician/160575/ballot')
+  await page.getByText('Fontes e identificação do registro de 2022',{exact:true}).click()
+  await page.getByText(/SHA-256 da entrada CSV/).first().waitFor()
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
+  const screenshots=process.env.OBSERVABR_CANDIDATE_SCREENSHOTS
+  if(screenshots){
+    await mkdir(screenshots,{recursive:true})
+    await page.screenshot({path:join(screenshots,'candidatura-mobile-escuro.png'),fullPage:true,animations:'disabled'})
+    await page.setViewportSize({width:1440,height:960})
+    if(await page.locator('html').getAttribute('data-theme')!=='light')await page.locator('#theme').click()
+    await page.getByRole('heading',{name:'ERIKA KOKAY',exact:true}).waitFor()
+    await page.screenshot({path:join(screenshots,'candidatura-desktop-claro.png'),fullPage:true,animations:'disabled'})
+  }
+  await page.goto(base+'#candidatos/70001615669')
+  await page.getByRole('link',{name:'Entenda a recontagem documentada pela Câmara'}).waitFor()
+  await page.getByText('Suplente',{exact:true}).waitFor()
+  assert.deepEqual(requests,[])
+  assert.deepEqual(errors,[])
+})
+
 // Fixture exclusiva deste teste. Nenhum registro é gravado na aplicação.
 const fixture = {kind:'politician',id:'teste',title:'Parlamentar de teste',owner:null,
   date:null,amount:null,data:{uf:'DF',party:'TESTE'},api_url:'https://dadosabertos.camara.leg.br',
