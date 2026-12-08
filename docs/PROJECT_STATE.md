@@ -1,5 +1,11 @@
 # Continuidade — ObservaBR
 
+## Reconciliação do histórico do índice de busca — 08/12/2026
+
+A versão `20261208140504` foi executada anteriormente no Supabase. A checagem somente de leitura confirmou o registro no histórico remoto, a ausência de `records_search` e a presença de `records_fts`. O arquivo canônico traz o mesmo efeito lógico e verifica a definição do índice via catálogo. O OID e o contador de uso do banco que recebeu a operação original ficam restritos àquela operação. A variante portável preserva o índice textual e aborta se o índice candidato tiver definição inesperada.
+
+O arquivo destina-se à reconciliação do Git e a ambientes que ainda precisam reproduzir a versão. A produção já contém a versão aplicada. A entrega dispensa deploy de runtime. Em um ambiente que precise restaurar o índice, o rollback é recriar o GIN de trigramas em `observabr.records(search_text extensions.gin_trgm_ops)` mediante revisão operacional.
+
 ## Piloto de candidaturas do Distrito Federal — 08/12/2026
 
 A rota `#candidatos` reúne 216 candidaturas a deputado federal em 2022, com 197 totais de votos disponíveis no recorte, 21 vínculos eleitorais únicos com 2018 e nove perfis parlamentares revisados. O diretório filtra nome, número, partido e resultado e carrega sob demanda. O painel individual separa a situação da candidatura, o resultado da totalização e o exercício do mandato. O arquivo público guarda a projeção, datas, nomes dos CSVs e hashes. Finanças, bens e outras UFs ficam para etapas posteriores.
