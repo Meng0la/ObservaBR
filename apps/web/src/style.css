@@ -132,6 +132,17 @@ td small {margin-top:.2rem}
 .expense-table td a {text-decoration:underline;text-underline-offset:.2em}
 .expense-indicators dd {margin:var(--s2) 0 0;font-size:clamp(1.1rem,2vw,1.5rem);overflow-wrap:anywhere}
 .actions .button {text-decoration:none}
+.ballot-guide {max-width:var(--measure);margin-bottom:var(--s5)}
+.ballot-guide details {margin-block:var(--s4)}
+.deputy-ballots {list-style:none;margin:0;padding:0}
+.deputy-ballot {border-block-start:1px solid var(--line);padding-block:var(--s4);overflow-wrap:anywhere}
+.deputy-ballot-heading {display:flex;justify-content:space-between;align-items:flex-start;gap:var(--s3);flex-wrap:wrap}
+.deputy-ballot-heading :is(h3,.stamp) {margin:0}
+.deputy-ballot-choice {margin:0;font-size:var(--type-label);color:var(--muted)}
+.deputy-ballot-choice strong {display:block;color:var(--ink);font-size:1.15rem}
+.deputy-ballot-facts {display:grid;gap:var(--s3);max-width:var(--measure);margin-block:var(--s3)}
+.deputy-ballot-facts dt {font-weight:650;font-size:var(--type-label)}
+.deputy-ballot-facts dd {margin:0}
 .filters {align-items:flex-end;padding:var(--s4) 0;border-block:1px solid var(--line);gap:.75rem}
 .filters label {display:grid;gap:.3rem;min-width:0;color:var(--muted);font-size:var(--type-label)}
 .filters :is(input,select) {width:100%;font-size:.94rem;color:var(--ink)}

@@ -1,5 +1,11 @@
 # Continuidade — ObservaBR
 
+## Votos nominais com contexto no perfil — 08/12/2026
+
+A aba Votos nominais separa o voto do deputado, o objeto da deliberação, a proposição principal e sua ementa, e o resultado proclamado. Na ausência de um objeto estruturado, só apresenta como objeto citado o trecho que identifica explicitamente a matéria no resultado oficial. Expressões genéricas não são convertidas em apoio ou rejeição à proposição principal. A aba traz glossário com referências da Câmara e acesso à votação e à evidência nominal.
+
+A opção `includeVoting=1` de `/api/records` vale para votos nominais de um representante e consulta apenas as votações distintas da página, com vínculo por ID. JSON pode incluir contexto e CSV conserva as colunas anteriores. Sem novas permissões ou migrations. Publicação pelo fluxo regular, com rollback pela reversão do commit.
+
 ## Despesas rastreáveis — 08/12/2026
 
 O painel liga totais, categorias, competências mensais e posições no ranking à listagem paginada do mesmo recorte. A listagem e os exports aceitam os parâmetros `year`, `month` e `category` com `kind=expense`, preservando `owner` e os filtros anteriores. O recorte mensal usa a competência registrada e preserva a data do comprovante. A réplica de perfil continua atendendo as consultas já homologadas, e as novas consultas com competência ou categoria usam PostgreSQL.
