@@ -21,6 +21,8 @@ from expense_catalog import create_catalog, COVERAGE
 MAX_BYTES = 40*1024*1024
 SAFE_KEY = re.compile(r"(?:catalogs/v1/camara/expense/sha256=[a-f0-9]{64}/catalog\.json|pilot/v1/camara/expense/year=202[3-6]/month=(?:0[1-9]|1[0-2])/sha256=[a-f0-9]{64}/(?:expenses\.parquet|manifest\.json))")
 
+DETAIL_KEY = re.compile(r"details/v1/camara/expense/id=[a-f0-9]{64}/sha256=[a-f0-9]{64}/detail\.json")
+
 class ShadowFailure(Exception):
     """Only fixed internal codes may cross the process boundary."""
     def __init__(self, code):
@@ -62,9 +64,10 @@ def guard_request(request, expected):
     # Botocore may otherwise re-resolve a bucket after a region/endpoint redirect.
     require(request.method=="GET" and request.url==expected,"SDK_REQUEST_SCOPE")
 
-def fetch(config, client, key, digest, max_bytes, dest, expected_size=None):
+def fetch(config, client, key, digest, max_bytes, dest, expected_size=None, *, allow_detail=False):
     endpoint,bucket,_,_,_=config
-    check(SAFE_KEY.fullmatch(key) and HASH.fullmatch(digest) and 0<max_bytes<=5*1024*1024,"invalid download scope")
+    key_allowed = DETAIL_KEY.fullmatch(key) if allow_detail else SAFE_KEY.fullmatch(key)
+    check(key_allowed and HASH.fullmatch(digest) and 0<max_bytes<=5*1024*1024,"invalid download scope")
     expected=endpoint+"/"+bucket+"/"+quote(key,safe="/")
     event="before-send.s3.GetObject"
     def guard(request, **kwargs):

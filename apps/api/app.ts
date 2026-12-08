@@ -3,6 +3,8 @@ import helmet from '@fastify/helmet'
 import limiter from '@fastify/rate-limit'
 import staticFiles from '@fastify/static'
 import {resolve} from 'node:path'
+import {isDeepStrictEqual} from 'node:util'
+import type {ReadExpenseDetail} from './storage-expense-detail.ts'
 import {existsSync} from 'node:fs'
 import type pg from 'pg'
 import {z,ZodError} from 'zod'
@@ -34,7 +36,7 @@ const ceapConsistent=`case when data->>'gross' ~ '^-?[0-9]+([.][0-9]{1,2})?$' an
 const ceapVerified=`data->'ceap'->>'status'='verified' and data->'ceap'->>'rule'='ceap-csv-v1' and data->'ceap'->>'normalizedNet' ~ '^-?[0-9]+([.][0-9]{1,2})?$' and case when data->'ceap'->>'rawNet' ~ '^-?[0-9]+([.][0-9]{1,2})?$' then amount=(data->'ceap'->>'rawNet')::numeric else false end`
 const effectiveAmount=`case when kind<>'expense' then amount when ${ceapVerified} then (data->'ceap'->>'normalizedNet')::numeric when (${ceapConsistent}) then amount else null end`
 const financialStatus=`case when kind<>'expense' then null when ${ceapVerified} then 'verified' when (${ceapConsistent}) then 'source_consistent' else 'pending' end`
-const fields=`kind,id,owner,title,to_char(date,'YYYY-MM-DD') as date,${effectiveAmount} as amount,amount as raw_amount,${financialStatus} as financial_status,data,source_url,api_url,sha256,collected_at,verified_at,field,collector_version`
+export const publicRecordFields=`kind,id,owner,title,to_char(date,'YYYY-MM-DD') as date,${effectiveAmount} as amount,amount as raw_amount,${financialStatus} as financial_status,data,source_url,api_url,sha256,collected_at,verified_at,field,collector_version`
 
 export const summaryCountsSql=`select kind,count(distinct case when kind='proposal' then coalesce(data->>'proposalId',id) else id end)::int as n,
         count(owner)::int as links,max(verified_at) as last,
@@ -53,7 +55,7 @@ export function csv(rows:Record<string,unknown>[]) {
   }
   return [keys.join(','),...rows.map(r=>keys.map(k=>cell(r[k])).join(','))].join('\r\n')
 }
-export async function app(db:pg.Pool,readHistory?:HistoryLookup) {
+export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetail?:ReadExpenseDetail) {
   const coverageCache=new Map<string,{expires:number,value:unknown}>()
   let coverageActive=0
   const api=Fastify({bodyLimit:4096,disableRequestLogging:true,logger:{redact:['req.headers.authorization','req.headers.cookie']}})
@@ -187,7 +189,7 @@ export async function app(db:pg.Pool,readHistory?:HistoryLookup) {
     const where=terms.length?' where '+terms.join(' and '):''
     const total=await db.query('select count(*)::int as total from records'+where,args)
     const offset=bind((q.page-1)*25)
-    const items=await db.query('select '+fields+' from records'+where+' order by '+order+' limit 25 offset '+offset,args)
+    const items=await db.query('select '+publicRecordFields+' from records'+where+' order by '+order+' limit 25 offset '+offset,args)
     if(q.format==='csv') return reply.header('Content-Disposition','attachment; filename="observabr-pagina.csv"').type('text/csv; charset=utf-8').send(csv(items.rows))
     if(q.format==='json') reply.header('Content-Disposition','attachment; filename="observabr-pagina.json"')
     return {items:items.rows,total:total.rows[0].total,page:q.page,pageSize:25}
@@ -195,8 +197,22 @@ export async function app(db:pg.Pool,readHistory?:HistoryLookup) {
   api.get('/api/records/:kind/:id',async(req,reply)=>{
     const p=z.object({kind:kinds,id}).parse(req.params)
     p.id=await recordId(db,p.kind,p.id)
-    const result=await db.query('select '+fields+" from records where kind=$1 and (id=$2 or ($1='proposal' and data->>'proposalId'=$2)) order by (id=$2) desc,id limit 1",[p.kind,p.id])
-    return result.rows[0]??reply.code(404).send({error:'Registro ausente no índice'})
+    const result=await db.query('select '+publicRecordFields+" from records where kind=$1 and (id=$2 or ($1='proposal' and data->>'proposalId'=$2)) order by (id=$2) desc,id limit 1",[p.kind,p.id])
+    const live=result.rows[0]
+    const archived=p.kind==='expense'?readExpenseDetail?.(p.id):undefined
+    if(live){
+      if(archived?.detail&&isDeepStrictEqual(JSON.parse(JSON.stringify(live)),archived.detail)){
+        reply.header('Server-Timing','r2-detail;desc="verified"')
+        return archived.detail
+      }
+      return live
+    }
+    if(archived?.required){
+      if(!archived.detail)return reply.code(503).send({error:'Arquivo da despesa temporariamente indisponível'})
+      reply.header('Server-Timing','r2-detail;desc="archived"')
+      return archived.detail
+    }
+    return reply.code(404).send({error:'Registro ausente no índice'})
   })
   api.get('/api/history/:owner',async(req,reply)=>{
     const p=z.object({owner:id}).parse(req.params)
