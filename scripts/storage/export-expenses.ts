@@ -8,13 +8,13 @@ const ceapVerified=`data->'ceap'->>'status'='verified' and data->'ceap'->>'rule'
 const effectiveAmount=`case when kind<>'expense' then amount when ${ceapVerified} then (data->'ceap'->>'normalizedNet')::numeric when (${ceapConsistent}) then amount else null end`
 const financialStatus=`case when kind<>'expense' then null when ${ceapVerified} then 'verified' when (${ceapConsistent}) then 'source_consistent' else 'pending' end`
 export const MAX_ROWS=5000
-export const DENSE_DRY_RUN_ROWS=10000
+export const SINGLE_MONTH_ROWS=10000
 export function scope(year:string,month:string){
  if(!['2023','2024','2025','2026'].includes(year)||!(/^(?:0?[1-9]|1[0-2])$/).test(month))throw Error('Piloto aceita 2023 a 2026 e mês de 1 a 12')
  return {year:Number(year),month:Number(month)}
 }
 export async function expensePartition(db:pg.PoolClient,year:number,month:number,rowLimit=MAX_ROWS){
- if(rowLimit!==MAX_ROWS&&rowLimit!==DENSE_DRY_RUN_ROWS)throw Error('Limite de projeção inválido')
+ if(rowLimit!==MAX_ROWS&&rowLimit!==SINGLE_MONTH_ROWS)throw Error('Limite de projeção inválido')
  const s=scope(String(year),String(month))
  const sql=[
   "select id,owner,title as category, (data->>'year')::int as year,(data->>'month')::int as month,",
@@ -46,7 +46,7 @@ async function main(){
    await db.query('begin isolation level repeatable read read only')
    const mode=process.env.EXPORT_MODE
    if(mode!==undefined&&mode!=='dry-run'&&mode!=='publish')throw Error('Modo do piloto inválido')
-   const rows=await expensePartition(db,s.year,s.month,mode==='dry-run'?DENSE_DRY_RUN_ROWS:MAX_ROWS)
+   const rows=await expensePartition(db,s.year,s.month,mode===undefined?MAX_ROWS:SINGLE_MONTH_ROWS)
    const json=JSON.stringify({schemaVersion:1,source:'camara',kind:'expense',...s,rows})+'\n'
    if(Buffer.byteLength(json)>16*1024*1024)throw Error('Projeção acima do orçamento')
    await db.query('commit')
