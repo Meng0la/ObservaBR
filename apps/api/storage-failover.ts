@@ -26,7 +26,7 @@ const snapshot=z.object({version:z.literal(1),owner:ownerId,createdAt:z.iso.date
 export const mirrorPin=z.object({owner:ownerId,sha256:digest}).strict()
 type Pin=z.infer<typeof mirrorPin>
 type Snapshot=z.infer<typeof snapshot>
-type ListQuery={kind?:string,owner?:string,q:string,sort?:string,voteId?:string,vote?:string,uf?:string,party?:string,from?:string,to?:string,page:number}
+type ListQuery={kind?:string,owner?:string,q:string,sort?:string,voteId?:string,vote?:string,uf?:string,party?:string,from?:string,to?:string,year?:number,month?:number,category?:string,page:number}
 export function packReplica(payload:unknown){
  const parsed=snapshot.parse(JSON.parse(JSON.stringify(payload)))
  const bytes=Buffer.from(JSON.stringify(parsed)+'\n')
@@ -40,7 +40,7 @@ export function restoreReplica(bytes:Buffer,pin:Pin){
  return parsed
 }
 export function replicaEligible(q:ListQuery){
- return q.kind==='expense'&&!!q.owner&&!q.q&&!q.voteId&&!q.vote&&!q.uf&&!q.party&&(!q.sort||q.sort==='date-desc')
+ return q.kind==='expense'&&!!q.owner&&!q.q&&!q.voteId&&!q.vote&&!q.uf&&!q.party&&!q.year&&!q.month&&!q.category&&(!q.sort||q.sort==='date-desc')
 }
 export function pageFromReplica(replica:Snapshot,q:ListQuery){
  if(!replicaEligible(q)||q.owner!==replica.owner)return undefined

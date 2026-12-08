@@ -1,5 +1,9 @@
 # Engenharia de dados — validação em andamento
 
+## Painel de despesas rastreáveis — 08/12/2026
+
+O agregado e a listagem compartilham a normalização de categoria e filtram ano e mês sobre a competência informada pela fonte. CSV e JSON usam o mesmo recorte da página. O teste de integração compara `/api/expenses/dashboard` e `/api/records` com comprovante emitido no ano anterior, valor pendente, categorias com espaços, categorias ausentes e representantes distintos. As datas máximas de coleta e verificação são calculadas separadamente para o recorte e os meses observados não equivalem a cobertura integral. A publicação dispensa migrations e o rollback consiste em reverter a alteração.
+
 ## Verificação pós-atualização — 02/12/2026
 
 O estado remoto foi revalidado somente por leitura. As 11 migrations do Supabase correspondem aos arquivos canônicos, as 17 tabelas de aplicação permanecem sob RLS e os advisors de segurança e saúde não registram achados. A base contém 52.994 registros, 27.288 despesas e 1.056 documentos-fonte, sem jobs running; tamanho total 208.484.019 bytes. A classificação financeira efetivamente usada pela API resulta em 13.864 despesas `verified`, 6.002 `source_consistent` e 7.422 `pending`, preservando `raw_amount` e retirando valores pendentes dos totais publicados.

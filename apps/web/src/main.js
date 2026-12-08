@@ -15,6 +15,13 @@ const navigate = (path, params={}) => {
   const query = new URLSearchParams(Object.entries(params).filter(([,v])=>v!=='' && v!=null)).toString()
   location.hash = path + (query ? '?' + query : '')
 }
+const expenseListKeys=['year','month','category','owner']
+const expenseListHash = recorte => '#registros/expense?'+new URLSearchParams(
+  Object.entries(recorte).filter(([,value])=>value!=null&&value!==''))
+const categoryLabel = name => name===name.toLocaleUpperCase('pt-BR')
+  ?name.toLocaleLowerCase('pt-BR').replace(/^./u,letter=>letter.toLocaleUpperCase('pt-BR')).replace(/\bsigepa\b/gu,'SIGEPA').replace(/\s*,\s*/gu,', ').replace(/\.$/u,'')
+  :name
+const competence = (year,month) => month?String(month).padStart(2,'0')+'/'+year:String(year)
 const sectionTitle = (title, extra) => el('div',{class:'section-title'},el('h2',{},title),extra)
 const panel = (title, content, extra) => el('section',{class:'panel'},sectionTitle(title,extra),content)
 const intro = (title, subtitle, meta) => el('header',{class:'intro'},el('div',{},el('h1',{},title),el('p',{},subtitle)),meta)
@@ -81,7 +88,8 @@ function recordsTable(rows) {
     const href=r.kind==='politician'?'#politician/'+encodeURIComponent(r.id):'#registro/'+r.kind+'/'+encodeURIComponent(r.id)
     const name=el('div',{class:people?'person-cell':null})
     if(people&&r.data?.photo) name.append(portrait(r))
-    name.append(el('div',{},link(r.title,href),el('small',{},people?'Câmara dos Deputados · ID '+r.id:singular[r.kind])))
+    name.append(el('div',{},link(r.title,href),el('small',{},people?'Câmara dos Deputados · ID '+r.id:
+      financial&&r.data?.year?'Competência '+competence(r.data.year,r.data.month):singular[r.kind])))
     const row=el('tr',{},el('td',{},name))
     if(people) row.append(el('td',{},r.data?.party||'Indisponível'),el('td',{class:'mono'},r.data?.uf||'—'))
     else row.append(el('td',{class:'mono numeric'},financial?(r.financial_status==='pending'?'Em conciliação':currency(r.amount)):brDate(r.date)))
@@ -169,6 +177,7 @@ function filters(kind,params,path,parties=[]) {
     e.preventDefault()
     const values=Object.fromEntries(new FormData(form))
     if(params.has('voteId'))values.voteId=params.get('voteId')
+    if(kind==='expense')for(const key of expenseListKeys)if(params.has(key))values[key]=params.get(key)
     if(values.from&&values.to&&values.from>values.to){form.elements.to.setCustomValidity('Escolha uma data posterior ao início.');form.reportValidity();form.elements.to.setCustomValidity('');return}
     navigate(path,values)
   }
@@ -193,6 +202,7 @@ async function results(kind, owner, params, path, signal) {
   const query=new URLSearchParams()
   for(const key of ['q','uf','party','sort','from','to','page','voteId']) if(params.get(key)) query.set(key,params.get(key))
   if(kind) query.set('kind',kind)
+  if(kind==='expense'&&!owner)for(const key of expenseListKeys)if(params.get(key))query.set(key,params.get(key))
   if(owner) query.set('owner',owner)
   const base='/api/records?'
   let snapshotAt
@@ -226,7 +236,21 @@ async function listings(path,kind,params,signal) {
   const summary=kind==='politician'?await read('/api/summary',signal):null
   if(signal.aborted)return
   main.replaceChildren(intro(title,params.has('voteId')?'Votos individuais publicados para a votação '+params.get('voteId'):kind==='politician'?'Deputados federais presentes no índice da Câmara dos Deputados.':'Registros documentados · cobertura parcial.'),filters(kind,params,path,summary?.parties||[]),box)
-  if(kind==='expense')box.before(el('p',{class:'coverage-note'},'Cobertura parcial. Valores divergentes não conciliados são omitidos dos totais; o valor original permanece no detalhe.'))
+  if(kind==='expense'){
+    const year=params.get('year'),category=params.get('category'),owner=params.get('owner')
+    if(year){
+      const dashboard=new URLSearchParams({year})
+      if(category)dashboard.set('category',category)
+      const labels=['Competência '+competence(year,params.get('month'))]
+      if(category)labels.push(categoryLabel(category))
+      if(owner)labels.push('Representante '+owner)
+      box.before(el('div',{class:'actions'},
+        link('Voltar ao painel de despesas','#despesas?'+dashboard,'text-link'),
+        link('Ver todas as despesas','#registros/expense','text-link')),
+        el('p',{class:'stamp'},labels.join(' · ')))
+    }
+    box.before(el('p',{class:'coverage-note'},'Cobertura parcial. A lista inclui despesas ainda em conciliação. Esses valores ficam fora dos totais no painel.'))
+  }
   box.replaceChildren(await results(kind,null,params,path,signal))
 }
 async function profile(path,id,tab,params,signal) {
@@ -356,44 +380,63 @@ async function render(){
       const category=params.get('category')||''
       const query=new URLSearchParams({year})
       if(category)query.set('category',category)
-      const data=await read('/api/expenses/dashboard?'+query,signal)
-      if(signal.aborted)return
-      const currency=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'})
-      const value=amount=>amount===null?'—':currency.format(amount)
-      const categoryLabel=name=>name===name.toLocaleUpperCase('pt-BR')
-        ?name.toLocaleLowerCase('pt-BR').replace(/^./u,letter=>letter.toLocaleUpperCase('pt-BR')).replace(/\bsigepa\b/gu,'SIGEPA').replace(/\s*,\s*/gu,', ').replace(/\.$/u,'')
-        :name
-      const table=(label,dimension,rows)=>panel(label,el('div',{class:'table-wrap'},el('table',{class:'expense-table'},
-        el('thead',{},el('tr',{},el('th',{scope:'col'},dimension),
-          el('th',{scope:'col',class:'numeric'},'Valor contabilizado'),el('th',{scope:'col',class:'numeric'},'Pendentes'))),
-        el('tbody',{},...rows.map(([name,total,pending])=>el('tr',{},el('td',{},name),el('td',{class:'mono numeric'},value(total)),el('td',{class:'mono numeric'},digits.format(pending))))))))
       const currentYear=new Date().getFullYear()
       const yearInput=el('select',{id:'expense-year',name:'year'},...Array.from({length:currentYear-2008+1},(_,index)=>{
         const option=String(currentYear-index)
         return el('option',{value:option},option)
       }))
       yearInput.value=year
-      const categoryInput=el('select',{id:'expense-category',name:'category'},el('option',{value:''},'Todos os tipos'),
-        ...[...new Set([...data.categories,...(category?[category]:[])])].map(name=>el('option',{value:name},categoryLabel(name))))
+      const categoryInput=el('select',{id:'expense-category',name:'category',disabled:true},
+        el('option',{value:''},'Todos os tipos'),category?el('option',{value:category},categoryLabel(category)):null)
       categoryInput.value=category
       const filters=el('div',{class:'filters expense-filters',role:'group','aria-label':'Filtros do painel'},
         el('label',{},'Ano de competência',yearInput),el('label',{},'Tipo de gasto',categoryInput),
         link('Limpar filtros','#despesas','text-link'))
       yearInput.onchange=()=>navigate('despesas',{year:yearInput.value})
       categoryInput.onchange=()=>navigate('despesas',{year,category:categoryInput.value})
-      const indicators=el('dl',{class:'expense-indicators'},
-        ...[['Valor contabilizado',value(data.total)],['Registros no recorte',digits.format(data.records)],['Fora da soma',digits.format(data.pending)]]
-          .map(([label,amount])=>el('div',{},el('dt',{},label),el('dd',{class:'mono'},amount))))
+      const recordsLink=label=>link(label,expenseListHash({year,category}))
+      const content=el('section',{'aria-label':'Resultados de despesas'},el('p',{class:'empty',role:'status'},'Carregando os totais…'))
       main.replaceChildren(intro('Despesas da Câmara','Cota parlamentar por ano de competência e tipo de gasto.'),filters,
         el('p',{class:'coverage-note'},'Cobertura parcial. A soma exclui despesas com valores pendentes. A ausência de registros no recorte não indica ausência de gastos.'),
+        recordsLink('Consultar registros e comprovantes deste recorte'),content)
+      let data
+      try { data=await read('/api/expenses/dashboard?'+query,signal) }
+      catch {
+        if(!signal.aborted)content.replaceChildren(el('p',{class:'notice',role:'status'},'Os totais estão temporariamente indisponíveis. Você pode tentar novamente ou consultar os registros deste recorte.'),
+          button('Tentar calcular novamente',render))
+        return
+      }
+      if(signal.aborted)return
+      categoryInput.replaceChildren(el('option',{value:''},'Todos os tipos'),
+        ...[...new Set([...data.categories,...(category?[category]:[])])].map(name=>el('option',{value:name},categoryLabel(name))))
+      categoryInput.value=category
+      categoryInput.disabled=false
+      const value=amount=>amount==null?'—':currency(amount)
+      const table=(label,dimension,rows)=>panel(label,el('div',{class:'table-wrap',tabindex:0,'aria-label':label},el('table',{class:'expense-table'},
+        el('thead',{},el('tr',{},el('th',{scope:'col'},dimension),
+          el('th',{scope:'col',class:'numeric'},'Valor contabilizado'),el('th',{scope:'col',class:'numeric'},'Pendentes'))),
+        el('tbody',{},...rows.map(({name,description,total,pending,scope})=>el('tr',{},el('td',{},name),
+          el('td',{class:'mono numeric'},el('a',{href:expenseListHash({year,category,...scope}),
+            'aria-label':(total==null?'Ver registros sem valor contabilizado de ':'Ver registros de ')+description+
+              (total==null?'':' · '+value(total))},total==null?'Ver registros':value(total))),
+          el('td',{class:'mono numeric'},digits.format(pending))))))))
+      const indicators=el('dl',{class:'expense-indicators'},
+        ...[['Valor contabilizado',data.total==null?value(data.total):recordsLink(value(data.total))],['Registros no recorte',digits.format(data.records)],['Fora da soma',digits.format(data.pending)]]
+          .map(([label,amount])=>el('div',{},el('dt',{},label),el('dd',{class:'mono'},amount))))
+      content.replaceChildren(
+        el('p',{class:'stamp'},'Competências com registros: '+(data.months.map(row=>competence(year,row.month)).join(', ')||'nenhuma competência mensal identificada')),
+        el('p',{class:'stamp'},'Coleta mais recente no recorte: '+brDate(data.lastCollected)+' · Última verificação no recorte: '+brDate(data.lastVerified)),
         indicators,
         ...(data.records?[
-          table('Por tipo de gasto','Tipo de gasto',data.breakdown.map(row=>[
-            link(categoryLabel(row.category),'#despesas?'+new URLSearchParams({year,category:row.category})),row.total,row.pending])),
-          ...(data.months.length?[table('Evolução mensal','Competência',data.months.map(row=>[String(row.month).padStart(2,'0')+'/'+year,row.total,row.pending]))]:[]),
-          ...(data.ranking.length?[table('Até 20 representantes por valor contabilizado','Representante',data.ranking.map(row=>[
-            link(row.name||('Representante '+row.owner),'#politician/'+encodeURIComponent(row.owner)+'/expense'),row.total,row.pending]))]:[])
-        ]:[empty('O índice ainda não contém despesas neste recorte.')]),link('Consultar registros e comprovantes','#registros/expense'))
+          table('Por tipo de gasto','Tipo de gasto',data.breakdown.map(row=>({...row,
+            name:link(categoryLabel(row.category),'#despesas?'+new URLSearchParams({year,category:row.category})),
+            description:categoryLabel(row.category),scope:{category:row.category}}))),
+          ...(data.months.length?[table('Evolução mensal','Competência',data.months.map(row=>({...row,
+            name:competence(year,row.month),description:competence(year,row.month),scope:{month:row.month}})))]:[]),
+          ...(data.ranking.length?[table('Até 20 representantes por valor contabilizado','Representante',data.ranking.map(row=>({...row,
+            name:link(row.name||('Representante '+row.owner),'#politician/'+encodeURIComponent(row.owner)+'/expense'),
+            description:row.name||('Representante '+row.owner),scope:{owner:row.owner}})))]:[])
+        ]:[empty('O índice ainda não contém despesas neste recorte.')]))
     }
     else if(page==='quem-somos'){
       main.replaceChildren(intro('Quem somos','Por que criei o ObservaBR'),

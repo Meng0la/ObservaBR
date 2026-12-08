@@ -129,7 +129,7 @@ td small {margin-top:.2rem}
 .expense-indicators {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:var(--s4);padding-block:var(--s4);border-block:1px solid var(--line)}
 .expense-indicators dt {color:var(--muted);font-size:var(--type-label)}
 .expense-table :is(th,td).numeric {text-align:right;white-space:nowrap;padding-inline-start:1rem;width:1%}
-.expense-table td:first-child a {text-decoration:underline;text-underline-offset:.2em}
+.expense-table td a {text-decoration:underline;text-underline-offset:.2em}
 .expense-indicators dd {margin:var(--s2) 0 0;font-size:clamp(1.1rem,2vw,1.5rem);overflow-wrap:anywhere}
 .actions .button {text-decoration:none}
 .filters {align-items:flex-end;padding:var(--s4) 0;border-block:1px solid var(--line);gap:.75rem}
@@ -216,6 +216,9 @@ dialog[open] {animation:open-document var(--enter) var(--ease) both}
   .tabs {gap:.9rem;overflow-x:auto;flex-wrap:nowrap}.tabs a {white-space:nowrap}
   .activity-section table,.table-wrap table {min-width:26rem}
   .table-wrap td:first-child {min-width:10rem}
+  .table-wrap .expense-table,.expense-table td:first-child {min-width:0}
+  .expense-table :is(th,td).numeric {padding-inline-start:.5rem}
+  .expense-table th.numeric {white-space:normal}
   .activity-section .table-wrap table {min-width:0;display:block}
   .activity-section thead {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .activity-section tbody {display:block}

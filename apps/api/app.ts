@@ -26,12 +26,17 @@ const sortFields={
   'amount-desc':'amount desc nulls last'
 } as const
 const sort=z.enum(['name-asc','name-desc','date-asc','date-desc','amount-asc','amount-desc'])
+const expenseYear=z.coerce.number().int().min(2008).max(new Date().getUTCFullYear())
+const expenseCategory=z.string().trim().min(1).max(250)
+const expenseCategorySql="coalesce(nullif(btrim(data->>'category'),''),'Sem categoria')"
 const search=z.object({
   q:z.string().trim().max(150).default(''),kind:kinds.optional(),owner:id.optional(),voteId:id.optional(),vote:z.string().min(1).max(80).optional(),
   uf:z.string().regex(/^[A-Z]{2}$/).optional(),from:z.iso.date().optional(),to:z.iso.date().optional(),
   party:z.string().trim().min(1).max(80).optional(),sort:sort.optional(),
+  year:expenseYear.optional(),month:z.coerce.number().int().min(1).max(12).optional(),category:expenseCategory.optional(),
   page:z.coerce.number().int().min(1).max(40000).default(1),format:z.enum(['json','csv']).optional()
 }).refine(v=>!v.from||!v.to||v.from<=v.to)
+  .refine(v=>(!v.year&&!v.month&&!v.category)||(v.kind==='expense'&&!!v.year))
 // Keep raw accounting values in the index; publish confirmed corrections separately.
 const ceapConsistent=`case when data->>'gross' ~ '^-?[0-9]+([.][0-9]{1,2})?$' and data->>'withheld' ~ '^-?[0-9]+([.][0-9]{1,2})?$' then amount=(data->>'gross')::numeric-(data->>'withheld')::numeric else false end`
 const ceapVerified=`data->'ceap'->>'status'='verified' and data->'ceap'->>'rule'='ceap-csv-v1' and data->'ceap'->>'normalizedNet' ~ '^-?[0-9]+([.][0-9]{1,2})?$' and case when data->'ceap'->>'rawNet' ~ '^-?[0-9]+([.][0-9]{1,2})?$' then amount=(data->'ceap'->>'rawNet')::numeric else false end`
@@ -86,8 +91,8 @@ export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetai
   let expenseDashboardActive=0
   api.get('/api/expenses/dashboard',{config:{rateLimit:{max:12,timeWindow:'1 minute'}}},async(request,reply)=>{
     const {year,category}=z.object({
-      year:z.coerce.number().int().min(2008).max(new Date().getUTCFullYear()),
-      category:z.string().trim().min(1).max(250).optional()
+      year:expenseYear,
+      category:expenseCategory.optional()
     }).strict().parse(request.query)
     if(expenseDashboardActive>=2)return reply.code(503).header('Retry-After','1').send({error:'Consulta temporariamente ocupada'})
     expenseDashboardActive++
@@ -98,8 +103,8 @@ export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetai
       await client.query("set local statement_timeout='5s'")
       const {rows}=await client.query(`
         with expenses as materialized (
-          select owner,data->>'month' as month,
-            coalesce(nullif(btrim(data->>'category'),''),'Sem categoria') as category,
+          select owner,data->>'month' as month,collected_at,verified_at,
+            ${expenseCategorySql} as category,
             ${effectiveAmount} as amount
           from records where kind='expense' and data->>'year'=$1
         ), selected as materialized (
@@ -109,11 +114,8 @@ export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetai
           from selected where owner is not null group by owner
           having count(amount)>0 order by total desc,owner limit 20
         )
-        select
+        select stats.*,
           (select coalesce(jsonb_agg(category order by category),'[]') from (select distinct category from expenses) c) as categories,
-          (select count(*)::int from selected) as records,
-          (select count(*)::int from selected where amount is null) as pending,
-          (select sum(amount)::text from selected) as total,
           (select coalesce(jsonb_agg(jsonb_build_object('category',category,'total',total::text,'pending',pending)
             order by total desc nulls last,category),'[]')
             from (select category,sum(amount) as total,count(*) filter(where amount is null)::int as pending
@@ -123,6 +125,9 @@ export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetai
               from selected where month ~ '^([1-9]|1[0-2])$' group by month) m) as months,
           (select coalesce(jsonb_agg(jsonb_build_object('owner',r.owner,'name',p.title,'total',r.total::text,'pending',r.pending)
             order by r.total desc,r.owner),'[]') from ranking r left join records p on p.kind='politician' and p.id=r.owner) as ranking
+        from (select count(*)::int as records,count(*) filter(where amount is null)::int as pending,
+          sum(amount)::text as total,max(collected_at) as "lastCollected",max(verified_at) as "lastVerified"
+          from selected) stats
       `,[String(year),category??null])
       await client.query('commit')
       return rows[0]
@@ -177,6 +182,9 @@ export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetai
     function bind(v:unknown) {args.push(v);return '$'+args.length}
     if(q.kind) terms.push('kind='+bind(q.kind))
     if(q.owner) terms.push('owner='+bind(q.owner))
+    if(q.year) terms.push("data->>'year'="+bind(String(q.year)))
+    if(q.month) terms.push("data->>'month'="+bind(String(q.month)))
+    if(q.category) terms.push(expenseCategorySql+'='+bind(q.category))
     if(q.voteId) terms.push("data->>'voteId'="+bind(q.voteId))
     if(q.vote) terms.push("data->>'vote'="+bind(q.vote))
     if(q.uf) {

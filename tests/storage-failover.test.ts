@@ -54,7 +54,7 @@ test('Expense tab survives Supabase outage using only the exact verified scope; 
  assert.deepEqual(second.json(),{items:expenses.slice(0,25),total:30,page:1,pageSize:25})
  assert.deepEqual((await api.inject(path+'&page=2')).json().items,expenses.slice(25))
  assert.deepEqual((await api.inject(path+'&from=2026-06-28')).json().items,expenses.slice(0,2))
- for(const unsupported of [path+'&q=nome',path+'&sort=amount-desc','/api/records?kind=expense','/api/history/999']){
+ for(const unsupported of [path+'&q=nome',path+'&sort=amount-desc',path+'&year=2026&month=6','/api/records?kind=expense','/api/history/999']){
   assert.equal((await api.inject(unsupported)).statusCode,503)
  }
  assert.deepEqual((await api.inject('/api/health')).json(),{status:'degraded',available:'replicated_expenses'})
