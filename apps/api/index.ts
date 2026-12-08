@@ -3,12 +3,15 @@ import {app} from './app.ts'
 import {runStorageShadow} from './storage-shadow.ts'
 import {createStorageCache} from './storage-cache.ts'
 import {createHistoryCanary} from './storage-history.ts'
+import {createExpenseDetailReader} from './storage-expense-detail.ts'
 const pool=database()
+const expenseDetail=createExpenseDetailReader()
 const history=createHistoryCanary()
-const server=await app(pool,history.lookup)
+const server=await app(pool,history.lookup,expenseDetail.lookup)
 const cache=createStorageCache(server.log,process.env,pool)
 server.addHook('onClose',()=>history.close())
 server.addHook('onClose',()=>cache.close())
+server.addHook('onClose',()=>expenseDetail.close())
 server.addHook('onClose',()=>pool.end())
 process.once('SIGTERM',()=>void server.close())
 process.once('SIGINT',()=>void server.close())
@@ -19,3 +22,4 @@ void runStorageShadow(server.log)
 
 cache.start()
 history.start(server.log)
+expenseDetail.start(server.log)

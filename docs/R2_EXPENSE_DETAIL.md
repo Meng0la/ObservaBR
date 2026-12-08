@@ -1,0 +1,9 @@
+# Detalhe híbrido de uma despesa
+O frontend preserva a rota `GET /api/records/expense/:id`. O servidor resolve aliases no Supabase e usa o registro atual se houver diferença. O R2 é privado e é lido uma vez na inicialização para o ID fixado, com SHA-256, limite de 64 KiB e validação do contrato público. Ausência de acesso ao banco não vira autorização para servir arquivo. O piloto não exporta evidências originais, tabelas ou metadados que a rota já não exponha.
+
+1. Exporte apenas o ID selecionado com `scripts/storage/export-expense-detail.ts` usando uma conexão de leitura. O script gera o corpo exato da API e informa o SHA-256.
+2. Publique privadamente com o workflow manual `Detalhe privado de uma despesa`. O modo padrão não grava. No modo de publicação, confira franquia e privacidade antes; o workflow verifica o download byte a byte sem incluir o arquivo em logs ou artifacts.
+3. No servidor configure `R2_EXPENSE_DETAIL_PIN` somente com `id`, `sha256` e `mode:"compare"`, usando credenciais R2 de leitura no bucket privado. Consulte o detalhe existente e verifique o mesmo corpo e a marca `r2-detail;desc="verified"` no cabeçalho Server-Timing.
+4. `approved_missing` é reservado para ensaio isolado ou para um arquivamento explicitamente autorizado para aquele ID após validação abrangente. Nesse modo somente o ID fixado pode recorrer ao arquivo quando o banco retorna ausência. Se o arquivo não puder ser validado, essa rota devolve 503. IDs desconhecidos continuam 404. Não ative esse modo em produção para contornar exclusões ainda não validadas, e não use remoção física de linhas como teste em produção.
+
+O recurso é desligado quando o pino não está configurado. Remover a variável e refazer o deploy reverte. Este piloto não altera listagem, busca, dashboard, histórico agregado, evidências, vínculos ou o tamanho do banco.
