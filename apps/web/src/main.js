@@ -18,6 +18,7 @@ const navigate = (path, params={}) => {
 const sectionTitle = (title, extra) => el('div',{class:'section-title'},el('h2',{},title),extra)
 const panel = (title, content, extra) => el('section',{class:'panel'},sectionTitle(title,extra),content)
 const intro = (title, subtitle, meta) => el('header',{class:'intro'},el('div',{},el('h1',{},title),el('p',{},subtitle)),meta)
+const replicaNotice = at => el('p',{class:'notice',role:'status'},'Modo de contingência: cópia do índice de '+new Date(at).toLocaleString('pt-BR')+'. Atualizações mais recentes podem não aparecer.')
 const detail = (row) => button('Ver fonte original',()=>evidence(row),'source-button')
 function portrait(person,profile=false) {
   return el('img',{class:profile?'avatar profile-avatar':'avatar',src:person.data.photo,
@@ -194,7 +195,8 @@ async function results(kind, owner, params, path, signal) {
   if(kind) query.set('kind',kind)
   if(owner) query.set('owner',owner)
   const base='/api/records?'
-  const result=await read(base+query,signal)
+  let snapshotAt
+  const result=await read(base+query,signal,at=>{snapshotAt=at})
   const page=Math.max(1,Number(query.get('page')||1))
   const pager=el('div',{class:'actions'})
   function pageLink(number,label) {
@@ -209,6 +211,7 @@ async function results(kind, owner, params, path, signal) {
     return el('a',{href:base+fields,download:'observabr.'+format},format.toUpperCase())
   }
   const box=el('div',{},sectionTitle(digits.format(result.total)+' registros',el('div',{class:'actions'},'Exportar página',exportLink('csv'),exportLink('json'))),recordsTable(result.items),pager)
+  if(snapshotAt)box.prepend(replicaNotice(snapshotAt))
   const term=params.get('q')?.trim()
   if(!owner&&!result.items.length&&term?.length>=3&&term.length<=100&&/^[\p{L}\p{M} '\-]+$/u.test(term)&&(!kind||kind==='politician')){
     const action=el('div',{class:'notice'})
@@ -227,7 +230,8 @@ async function listings(path,kind,params,signal) {
   box.replaceChildren(await results(kind,null,params,path,signal))
 }
 async function profile(path,id,tab,params,signal) {
-  const person=await read('/api/records/politician/'+encodeURIComponent(id),signal)
+  let profileSnapshotAt
+  const person=await read('/api/records/politician/'+encodeURIComponent(id),signal,at=>{profileSnapshotAt=at})
   if(signal.aborted)return
   const base='politician/'+encodeURIComponent(id)
   const tabs={geral:'Visão geral',expense:'Despesas',ballot:'Votos nominais',proposal:'Proposições',fontes:'Fontes',vinculos:'Relacionamentos'}
@@ -235,6 +239,7 @@ async function profile(path,id,tab,params,signal) {
   const content=el('section',{class:'panel'})
   main.replaceChildren(intro(person.title,['Câmara dos Deputados',person.data?.party,person.data?.uf].filter(Boolean).join(' · '),detail(person)),
     el('nav',{class:'tabs','aria-label':'Seções do perfil'},...Object.entries(tabs).map(([slug,label])=>el('a',{href:'#'+base+'/'+slug,'aria-current':tab===slug?'page':null},label))),content)
+  if(profileSnapshotAt)content.before(replicaNotice(profileSnapshotAt))
   const heading=main.querySelector('.intro')
   heading.classList.add('profile-heading')
   if(person.data?.photo)heading.prepend(portrait(person,true))
@@ -257,12 +262,14 @@ async function profile(path,id,tab,params,signal) {
       const chart=el('div')
       main.append(el('p',{class:'coverage-note'},'Histórico parcial: soma dos valores conciliados ou coerentes com a API. Divergências pendentes não entram na soma; não representa o total oficial do mandato.'),panel('Despesas líquidas por mês · histórico indexado',chart))
       try{
-        const history=await read('/api/history/'+encodeURIComponent(id),signal)
+        let snapshotAt
+        const history=await read('/api/history/'+encodeURIComponent(id),signal,at=>{snapshotAt=at})
         if(signal.aborted)return
         const pending=history.reduce((sum,row)=>sum+Number(row.pending||0),0)
         const known=history.filter(row=>row.amount!==null&&row.amount!==undefined)
         if(known.length)await drawHistory(chart,known,signal)
         else chart.replaceChildren(empty('Nenhum valor líquido disponível após a verificação financeira.'))
+        if(!signal.aborted&&snapshotAt)chart.prepend(replicaNotice(snapshotAt))
         if(!signal.aborted&&pending)chart.prepend(el('p',{class:'coverage-note'},pending+' lançamento(s) pendente(s) não incluído(s) na soma. Meses sem valores disponíveis não aparecem no gráfico.'))
       }
       catch{if(!signal.aborted)chart.replaceChildren(empty('Histórico indisponível.'))}
@@ -270,7 +277,8 @@ async function profile(path,id,tab,params,signal) {
   }
 }
 async function record(kind,id,signal) {
-  const item=await read('/api/records/'+encodeURIComponent(kind)+'/'+encodeURIComponent(id),signal)
+  let detailSnapshotAt
+  const item=await read('/api/records/'+encodeURIComponent(kind)+'/'+encodeURIComponent(id),signal,at=>{detailSnapshotAt=at})
   if(signal.aborted)return
   const dl=el('dl',{class:'metadata'})
   for(const [key,value] of Object.entries(item.data||{})){
@@ -284,6 +292,7 @@ async function record(kind,id,signal) {
   }else if(item.amount!=null)dl.append(el('dt',{},'Valor líquido'),el('dd',{},currency(item.amount)))
   dl.append(el('dt',{},'Data'),el('dd',{},brDate(item.date)))
   main.replaceChildren(intro(item.title,singular[kind]||'Registro',detail(item)),panel('Registro oficial',dl))
+  if(detailSnapshotAt)main.firstElementChild.after(replicaNotice(detailSnapshotAt))
   if(kind==='proposal'&&item.data.detailPending){
     const status=el('p',{class:'notice',role:'status'},'Referência institucional identificada. A ficha complementar ainda está pendente.')
     main.append(status,button('Solicitar ficha complementar',async()=>{
