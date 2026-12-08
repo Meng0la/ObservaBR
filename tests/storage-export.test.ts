@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
-import {expensePartition,scope,MAX_ROWS,DENSE_DRY_RUN_ROWS} from '../scripts/storage/export-expenses.ts'
+import {expensePartition,scope,MAX_ROWS,SINGLE_MONTH_ROWS} from '../scripts/storage/export-expenses.ts'
 import type pg from 'pg'
 
 test('Storage: financial projection stays aligned with public API',async()=>{
@@ -56,15 +56,15 @@ test('Storage candidate route reference uses existing API SQL, no separate snaps
  assert.deepEqual(calls,["select * from ("+summaryCountsSql+") s where kind='expense'",expenseHistorySql(false)])
 })
 
-test('Storage: dense dry-run keeps the bounded read and rejects overflow',async()=>{
- const rows=Array.from({length:DENSE_DRY_RUN_ROWS},()=>({}))
+test('Storage: single-month export keeps the bounded read and rejects overflow',async()=>{
+ const rows=Array.from({length:SINGLE_MONTH_ROWS},()=>({}))
  const db={query:async(sql:string,args:unknown[])=>{
   assert.match(sql,/order by id limit \$3/)
-  assert.deepEqual(args,['2026','5',DENSE_DRY_RUN_ROWS+1])
+  assert.deepEqual(args,['2026','5',SINGLE_MONTH_ROWS+1])
   return {rows}
  }} as unknown as pg.PoolClient
- assert.equal((await expensePartition(db,2026,5,DENSE_DRY_RUN_ROWS)).length,DENSE_DRY_RUN_ROWS)
+ assert.equal((await expensePartition(db,2026,5,SINGLE_MONTH_ROWS)).length,SINGLE_MONTH_ROWS)
  rows.push({})
- await assert.rejects(expensePartition(db,2026,5,DENSE_DRY_RUN_ROWS),/excede limite/)
- await assert.rejects(expensePartition(db,2026,5,DENSE_DRY_RUN_ROWS+1),/Limite de projeção inválido/)
+ await assert.rejects(expensePartition(db,2026,5,SINGLE_MONTH_ROWS),/excede limite/)
+ await assert.rejects(expensePartition(db,2026,5,SINGLE_MONTH_ROWS+1),/Limite de projeção inválido/)
 })
