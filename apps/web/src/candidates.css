@@ -1,0 +1,14 @@
+.candidate-directory,.candidate-history {list-style:none;margin:0;padding:0}
+.candidate-directory li {display:flex;align-items:baseline;justify-content:space-between;gap:var(--s3);padding-block:var(--s3);border-block-start:1px solid var(--line);overflow-wrap:anywhere}
+.candidate-directory a {font-weight:650}
+.candidate-directory p,.candidate-votes small {margin:.2rem 0 0}
+.candidate-votes {text-align:end;flex:0 0 auto}
+.candidate-votes small {display:block;color:var(--muted)}
+.candidate-history li {max-width:var(--measure);padding-block:var(--s3)}
+.candidate-sources {margin-block:var(--s3);overflow-wrap:anywhere}
+.candidate-sources summary {margin-bottom:var(--s2)}
+@media(max-width:40rem) {
+  .candidate-directory li {flex-wrap:wrap}
+  .candidate-votes {text-align:start}
+  .candidate-votes small {display:inline;margin-inline-start:.35rem}
+}

@@ -1,5 +1,11 @@
 # Continuidade — ObservaBR
 
+## Piloto de candidaturas do Distrito Federal — 08/12/2026
+
+A rota `#candidatos` reúne 216 candidaturas a deputado federal em 2022, com 197 totais de votos disponíveis no recorte, 21 vínculos eleitorais únicos com 2018 e nove perfis parlamentares revisados. O diretório filtra nome, número, partido e resultado e carrega sob demanda. O painel individual separa a situação da candidatura, o resultado da totalização e o exercício do mandato. O arquivo público guarda a projeção, datas, nomes dos CSVs e hashes. Finanças, bens e outras UFs ficam para etapas posteriores.
+
+O roteiro do piloto está em [CANDIDATE_PILOT.md](CANDIDATE_PILOT.md). Publicação pelo PR regular sem migrations. Rollback pela reversão do commit.
+
 ## Votos nominais com contexto no perfil — 08/12/2026
 
 A aba Votos nominais separa o voto do deputado, o objeto da deliberação, a proposição principal e sua ementa, e o resultado proclamado. Na ausência de um objeto estruturado, só apresenta como objeto citado o trecho que identifica explicitamente a matéria no resultado oficial. Expressões genéricas não são convertidas em apoio ou rejeição à proposição principal. A aba traz glossário com referências da Câmara e acesso à votação e à evidência nominal.
