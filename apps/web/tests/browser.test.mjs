@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import {chromium} from '@playwright/test'
 import {preview} from 'vite'
 import {fileURLToPath} from 'node:url'
+import {mkdir} from 'node:fs/promises'
+import {join} from 'node:path'
 
 // Fixture exclusiva deste teste. Nenhum registro é gravado na aplicação.
 const fixture = {kind:'politician',id:'teste',title:'Parlamentar de teste',owner:null,
@@ -56,5 +58,74 @@ test('panorama, perfil, fonte original, consulta, Quem somos e navegação móve
   await page.locator('main').getByText('Por que criei o ObservaBR',{exact:true}).waitFor()
   await page.locator('main').getByRole('link',{name:'Solicitar uma correção',exact:true}).waitFor()
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
+  assert.deepEqual(errors,[])
+})
+
+test('painel abre os registros do mesmo recorte e permite nova tentativa após 503',async t=>{
+  const server=await preview({root:fileURLToPath(new URL('..',import.meta.url)),preview:{host:'127.0.0.1',port:0},logLevel:'silent'})
+  t.after(()=>server.close())
+  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN || undefined})
+  t.after(()=>browser.close())
+  const page=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'})
+  const category='PASSAGENS & TRANSPORTES'
+  const expense={...fixture,kind:'expense',id:'expense-test',owner:'10',title:'Comprovante de teste',
+    date:'2025-12-30',amount:'50.00',data:{year:2026,month:1,category}}
+  let fail=true
+  let lastQuery
+  const errors=[]
+  page.on('pageerror',error=>errors.push(error.message))
+  await page.route('**/api/**',route=>{
+    const url=new URL(route.request().url())
+    if(url.pathname==='/api/expenses/dashboard'){
+      if(fail)return route.fulfill({status:503,json:{error:'Solicitação indisponível'}})
+      return route.fulfill({json:{total:'50',records:26,pending:1,categories:[category],
+        lastCollected:'2026-02-03T00:00:00Z',lastVerified:'2026-02-05T00:00:00Z',
+        breakdown:[{category,total:'50',pending:1}],months:[{month:'1',total:'50',pending:1}],
+        ranking:[{owner:'10',name:'Deputado de teste',total:'50',pending:1}]}})
+    }
+    if(url.pathname==='/api/records'){
+      lastQuery=url.searchParams
+      return route.fulfill({json:{items:[expense],total:26}})
+    }
+    return route.abort()
+  })
+  const base=server.resolvedUrls.local[0]
+  const dashboard=base+'#despesas?'+new URLSearchParams({year:'2026',category})
+  await page.goto(dashboard)
+  await page.getByRole('button',{name:'Tentar calcular novamente'}).waitFor()
+  assert.equal(new URLSearchParams((await page.getByRole('link',{name:'Consultar registros e comprovantes deste recorte'}).getAttribute('href')).split('?')[1]).get('category'),category)
+  fail=false
+  await page.getByRole('button',{name:'Tentar calcular novamente'}).click()
+  await page.getByText('Competências com registros: 01/2026',{exact:true}).waitFor()
+  await page.getByText(/Coleta mais recente no recorte: 03\/02\/2026 · Última verificação no recorte: 05\/02\/2026/).waitFor()
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
+  const screenshots=process.env.OBSERVABR_EXPENSE_SCREENSHOTS
+  if(screenshots){
+    await mkdir(screenshots,{recursive:true})
+    await page.screenshot({path:join(screenshots,'despesas-mobile-escuro.png'),fullPage:true,animations:'disabled'})
+    await page.setViewportSize({width:1440,height:960})
+    if(await page.locator('html').getAttribute('data-theme')!=='light')await page.locator('#theme').click()
+    await page.getByText('Competências com registros: 01/2026',{exact:true}).waitFor()
+    await page.screenshot({path:join(screenshots,'despesas-desktop-claro.png'),fullPage:true,animations:'disabled'})
+  }
+  const linkFor=label=>page.getByRole('link',{name:new RegExp('^Ver registros de '+label)})
+  const scope=async label=>new URLSearchParams((await linkFor(label).getAttribute('href')).split('?')[1])
+  assert.equal((await scope('Passagens & transportes')).get('category'),category)
+  assert.equal((await scope('Deputado de teste')).get('owner'),'10')
+  await linkFor('01/2026').click()
+  await page.getByRole('link',{name:'Comprovante de teste'}).waitFor()
+  assert.equal(lastQuery.get('year'),'2026')
+  assert.equal(lastQuery.get('month'),'1')
+  assert.equal(lastQuery.get('category'),category)
+  const csv=new URL(await page.getByRole('link',{name:'CSV',exact:true}).getAttribute('href'),base)
+  assert.equal(csv.searchParams.get('month'),'1')
+  assert.equal(csv.searchParams.get('category'),category)
+  await page.getByRole('link',{name:'Próxima'}).click()
+  await page.getByRole('link',{name:'Anterior'}).waitFor()
+  assert.equal(lastQuery.get('page'),'2')
+  assert.equal(lastQuery.get('month'),'1')
+  await page.getByRole('button',{name:'Ver fonte original'}).click()
+  const official=page.getByRole('dialog').getByRole('link',{name:'Abrir publicação original'})
+  assert.equal(new URL(await official.getAttribute('href')).hostname,'dadosabertos.camara.leg.br')
   assert.deepEqual(errors,[])
 })

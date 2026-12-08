@@ -1,5 +1,11 @@
 # Continuidade — ObservaBR
 
+## Despesas rastreáveis — 08/12/2026
+
+O painel liga totais, categorias, competências mensais e posições no ranking à listagem paginada do mesmo recorte. A listagem e os exports aceitam os parâmetros `year`, `month` e `category` com `kind=expense`, preservando `owner` e os filtros anteriores. O recorte mensal usa a competência registrada e preserva a data do comprovante. A réplica de perfil continua atendendo as consultas já homologadas, e as novas consultas com competência ou categoria usam PostgreSQL.
+
+O painel distingue meses observados, última coleta, última verificação e valores pendentes de conciliação. Se o agregado estiver indisponível, mantém o link aos registros e permite nova tentativa. A integração foi verificada em PostgreSQL isolado e o percurso até a fonte oficial em Chromium com fixtures. Publicação pelo PR regular, sem migration. Rollback pela reversão do commit.
+
 ## Panorama sob demanda — 07/12/2026
 
 A abertura renderiza busca e atalhos sem consultas à API. O botão de indicadores carrega o resumo e o mapa, e as listagens são consultadas ao navegar. Contratos da API e limites de paginação permanecem. Publicação pelo fluxo regular, sem migration. Rollback pela reversão do commit.
