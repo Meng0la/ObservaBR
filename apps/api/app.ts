@@ -8,6 +8,7 @@ import type pg from 'pg'
 import {z,ZodError} from 'zod'
 import {enrichmentRoutes} from './enrichment.ts'
 import {recordId} from '../../packages/database/record-id.ts'
+import type {HistoryLookup,HistoryRow} from './storage-history.ts'
 import {coverage} from '../../packages/database/coverage.ts'
 
 const kinds=z.enum(['politician','expense','proposal','vote','ballot'])
@@ -52,7 +53,7 @@ export function csv(rows:Record<string,unknown>[]) {
   }
   return [keys.join(','),...rows.map(r=>keys.map(k=>cell(r[k])).join(','))].join('\r\n')
 }
-export async function app(db:pg.Pool) {
+export async function app(db:pg.Pool,readHistory?:HistoryLookup) {
   const coverageCache=new Map<string,{expires:number,value:unknown}>()
   let coverageActive=0
   const api=Fastify({bodyLimit:4096,disableRequestLogging:true,logger:{redact:['req.headers.authorization','req.headers.cookie']}})
@@ -197,9 +198,12 @@ export async function app(db:pg.Pool) {
     const result=await db.query('select '+fields+" from records where kind=$1 and (id=$2 or ($1='proposal' and data->>'proposalId'=$2)) order by (id=$2) desc,id limit 1",[p.kind,p.id])
     return result.rows[0]??reply.code(404).send({error:'Registro ausente no índice'})
   })
-  api.get('/api/history/:owner',async(req)=>{
+  api.get('/api/history/:owner',async(req,reply)=>{
     const p=z.object({owner:id}).parse(req.params)
-    return (await db.query(expenseHistorySql(true),[p.owner])).rows
+    const {rows}=await db.query<HistoryRow>(expenseHistorySql(true),[p.owner])
+    const result=readHistory?.(p.owner,rows)
+    if(result?.matches)reply.header('Server-Timing','r2-history;desc="verified"')
+    return result?.rows??rows
   })
   api.post('/api/requests',{config:{rateLimit:{max:3,timeWindow:'1 hour'}}},async(req,reply)=>{
     const {name}=z.object({name:z.string().trim().min(3).max(100).regex(/^[\p{L}\p{M} '\-]+$/u)}).strict().parse(req.body)
