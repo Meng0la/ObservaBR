@@ -7,6 +7,7 @@ import {isDeepStrictEqual} from 'node:util'
 import type {ReadExpenseDetail} from './storage-expense-detail.ts'
 import {existsSync} from 'node:fs'
 import type pg from 'pg'
+import {availabilityQuery,isDataUnavailable,markReplica,pageFromReplica,replicaEligible,type ReadReplica} from './storage-failover.ts'
 import {z,ZodError} from 'zod'
 import {enrichmentRoutes} from './enrichment.ts'
 import {recordId} from '../../packages/database/record-id.ts'
@@ -55,7 +56,7 @@ export function csv(rows:Record<string,unknown>[]) {
   }
   return [keys.join(','),...rows.map(r=>keys.map(k=>cell(r[k])).join(','))].join('\r\n')
 }
-export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetail?:ReadExpenseDetail) {
+export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetail?:ReadExpenseDetail,readReplica?:ReadReplica) {
   const coverageCache=new Map<string,{expires:number,value:unknown}>()
   let coverageActive=0
   const api=Fastify({bodyLimit:4096,disableRequestLogging:true,logger:{redact:['req.headers.authorization','req.headers.cookie']}})
@@ -73,7 +74,15 @@ export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetai
     req.log.warn({code:e.code,status},'Falha na solicitação')
     reply.code(status).send({error:status===429?'Limite de consultas atingido':'Solicitação indisponível'})
   })
-  api.get('/api/health',async()=>{await db.query('select 1');return {status:'ok'}})
+  api.get('/api/health',async(req,reply)=>{
+    const mirror=readReplica?.()
+    try{await availabilityQuery(db,'select 1',[],!!mirror);return {status:'ok'}}
+    catch(e){
+      if(!mirror||!isDataUnavailable(e))throw e
+      markReplica(reply,mirror)
+      return {status:'degraded',available:'replicated_expenses'}
+    }
+  })
   let expenseDashboardActive=0
   api.get('/api/expenses/dashboard',{config:{rateLimit:{max:12,timeWindow:'1 minute'}}},async(request,reply)=>{
     const {year,category}=z.object({
@@ -187,18 +196,41 @@ export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetai
       if(!q.sort) order=`word_similarity(${param},search_text) desc,${order}`
     }
     const where=terms.length?' where '+terms.join(' and '):''
-    const total=await db.query('select count(*)::int as total from records'+where,args)
-    const offset=bind((q.page-1)*25)
-    const items=await db.query('select '+publicRecordFields+' from records'+where+' order by '+order+' limit 25 offset '+offset,args)
-    if(q.format==='csv') return reply.header('Content-Disposition','attachment; filename="observabr-pagina.csv"').type('text/csv; charset=utf-8').send(csv(items.rows))
+    const mirror=replicaEligible(q)?readReplica?.(q.owner):undefined
+    let result:{items:Record<string,unknown>[],total:number}
+    try{
+      const total=await availabilityQuery(db,'select count(*)::int as total from records'+where,[...args],!!mirror)
+      const offset=bind((q.page-1)*25)
+      const items=await availabilityQuery(db,'select '+publicRecordFields+' from records'+where+' order by '+order+' limit 25 offset '+offset,args,!!mirror)
+      result={items:items.rows,total:total.rows[0].total}
+    }catch(e){
+      if(!mirror||!isDataUnavailable(e))throw e
+      const copy=pageFromReplica(mirror,q)
+      if(!copy)throw e
+      markReplica(reply,mirror)
+      result=copy
+    }
+    if(q.format==='csv') return reply.header('Content-Disposition','attachment; filename="observabr-pagina.csv"').type('text/csv; charset=utf-8').send(csv(result.items))
     if(q.format==='json') reply.header('Content-Disposition','attachment; filename="observabr-pagina.json"')
-    return {items:items.rows,total:total.rows[0].total,page:q.page,pageSize:25}
+    return {...result,page:q.page,pageSize:25}
   })
   api.get('/api/records/:kind/:id',async(req,reply)=>{
     const p=z.object({kind:kinds,id}).parse(req.params)
-    p.id=await recordId(db,p.kind,p.id)
-    const result=await db.query('select '+publicRecordFields+" from records where kind=$1 and (id=$2 or ($1='proposal' and data->>'proposalId'=$2)) order by (id=$2) desc,id limit 1",[p.kind,p.id])
-    const live=result.rows[0]
+    const mirror=p.kind==='politician'?readReplica?.(p.id):p.kind==='expense'?readReplica?.():undefined
+    const mirroredRecord=p.kind==='politician'?mirror?.person:mirror?.expenses.find(r=>r.id===p.id)
+    let live
+    try{
+      if(p.kind==='expense'&&mirroredRecord){
+        const {rows}=await availabilityQuery(db,'select record_id from record_aliases where kind=$1 and alias_id=$2',[p.kind,p.id],true)
+        p.id=rows[0]?.record_id??p.id
+      }else p.id=await recordId(db,p.kind,p.id)
+      const result=await availabilityQuery(db,'select '+publicRecordFields+" from records where kind=$1 and (id=$2 or ($1='proposal' and data->>'proposalId'=$2)) order by (id=$2) desc,id limit 1",[p.kind,p.id],!!mirroredRecord)
+      live=result.rows[0]
+    }catch(e){
+      if(!mirror||!mirroredRecord||mirroredRecord.id!==p.id||!isDataUnavailable(e))throw e
+      markReplica(reply,mirror)
+      return mirroredRecord
+    }
     const archived=p.kind==='expense'?readExpenseDetail?.(p.id):undefined
     if(live){
       if(archived?.detail&&isDeepStrictEqual(JSON.parse(JSON.stringify(live)),archived.detail)){
@@ -216,7 +248,14 @@ export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetai
   })
   api.get('/api/history/:owner',async(req,reply)=>{
     const p=z.object({owner:id}).parse(req.params)
-    const {rows}=await db.query<HistoryRow>(expenseHistorySql(true),[p.owner])
+    const mirror=readReplica?.(p.owner)
+    let rows:HistoryRow[]
+    try{({rows}=await availabilityQuery<HistoryRow>(db,expenseHistorySql(true),[p.owner],!!mirror))}
+    catch(e){
+      if(!mirror||!isDataUnavailable(e))throw e
+      markReplica(reply,mirror)
+      return mirror.history
+    }
     const result=readHistory?.(p.owner,rows)
     if(result?.matches)reply.header('Server-Timing','r2-history;desc="verified"')
     return result?.rows??rows

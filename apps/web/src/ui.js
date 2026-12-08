@@ -60,9 +60,10 @@ export function sourceLink(label, url) {
   } catch { return null }
 }
 export const empty = text => el('p', {class:'empty'}, text)
-export async function read(path, signal) {
+export async function read(path, signal, onSnapshot) {
   const response = await fetch(path, { signal, headers:{Accept:'application/json'} })
   if (!response.ok) throw new Error(response.status === 404 ? 'Registro não encontrado.' : 'Não foi possível consultar a API.')
+  if(response.headers.get('X-Observa-Data-Mode')==='replica')onSnapshot?.(response.headers.get('X-Observa-Snapshot-At'))
   return response.json()
 }
 export function evidence(row) {

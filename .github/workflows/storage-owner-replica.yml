@@ -1,0 +1,81 @@
+name: Réplica privada de despesas por representante
+on:
+  workflow_dispatch:
+    inputs:
+      owner:
+        description: ID numérico do representante
+        required: true
+        type: string
+      mode:
+        description: Simular ou copiar uma réplica para o R2 privado
+        type: choice
+        options: [dry-run, publish]
+        default: dry-run
+permissions:
+  contents: read
+concurrency:
+  group: storage-owner-replica
+  cancel-in-progress: false
+jobs:
+  proof:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.22.3
+          cache: npm
+      - run: npm ci --omit=dev --no-audit --no-fund
+      - name: Capturar somente o contrato público do representante e das despesas
+        env:
+          DATABASE_URL: ${{ secrets.OBSERVABR_API_DATABASE_URL }}
+          NODE_EXTRA_CA_CERTS: ${{ github.workspace }}/infrastructure/certs/supabase-prod-ca-2021.crt
+          EXPORT_OWNER: ${{ inputs.owner }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir "$RUNNER_TEMP/owner-replica"
+          export EXPORT_JSON="$RUNNER_TEMP/owner-replica/snapshot.json"
+          node scripts/storage/export-owner-replica.ts > "$RUNNER_TEMP/owner-replica/pin.json"
+      - name: Copiar e confirmar releitura privada sem sobrescrever
+        if: inputs.mode == 'publish'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ vars.R2_ENDPOINT }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+          AWS_DEFAULT_REGION: ${{ vars.R2_REGION }}
+          AWS_EC2_METADATA_DISABLED: 'true'
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          AWS_MAX_ATTEMPTS: '1'
+          AWS_PAGER: ''
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ -n "$AWS_ACCESS_KEY_ID" && -n "$AWS_SECRET_ACCESS_KEY" ]]
+          [[ "$R2_ENDPOINT" =~ ^https://[0-9a-f]{32}\.r2\.cloudflarestorage\.com$ && "$R2_BUCKET" == observabr-data-lake && "$AWS_DEFAULT_REGION" == auto ]]
+          root="$RUNNER_TEMP/owner-replica"
+          owner=$(jq -er .owner "$root/pin.json")
+          hash=$(jq -er .sha256 "$root/pin.json")
+          [[ "$owner" =~ ^[1-9][0-9]{0,13}$ && "$hash" =~ ^[0-9a-f]{64}$ ]]
+          key="replicas/v1/camara/owner=$owner/sha256=$hash/snapshot.json"
+          export AWS_CONFIG_FILE="$root/aws-config"
+          aws configure set default.s3.addressing_style path
+          s3=(aws --endpoint-url "$R2_ENDPOINT" --region auto --no-cli-pager --cli-connect-timeout 8 --cli-read-timeout 15 s3api)
+          if ! "${s3[@]}" head-object --bucket "$R2_BUCKET" --key "$key" >/dev/null 2>"$root/head-error"; then
+            grep -Eq '[(]404[)]|[(]NotFound[)]|[(]NoSuchKey[)]' "$root/head-error"
+            "${s3[@]}" put-object --if-none-match '*' --bucket "$R2_BUCKET" --key "$key" --body "$root/snapshot.json" --content-type application/json --metadata "sha256=$hash" >/dev/null
+          fi
+          "${s3[@]}" get-object --bucket "$R2_BUCKET" --key "$key" "$root/recovered.json" >/dev/null
+          cmp -s "$root/snapshot.json" "$root/recovered.json"
+          echo R2_OWNER_REPLICA_OBJECT_VERIFIED
+      - name: Registrar somente identificador e digest no resumo
+        run: |
+          jq '{owner,sha256,expenses,historyMonths}' "$RUNNER_TEMP/owner-replica/pin.json" >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        run: rm -rf -- "$RUNNER_TEMP/owner-replica"
