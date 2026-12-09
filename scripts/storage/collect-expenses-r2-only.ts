@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto'
 import {z} from 'zod'
-import {CollectionBudgetExceeded,configureCollectionBudget,parsePage,readCollectionPage} from '../../packages/collectors/camara/index.ts'
+import {CollectionBudgetExceeded,configureCollectionBudget,readCollectionPage} from '../../packages/collectors/camara/index.ts'
 import {r2ExpenseCheckpoint,r2PageWriter} from '../../packages/scout/r2-first.ts'
 import {collectExpensePage} from './collect-expense-page.ts'
 
@@ -57,29 +57,64 @@ export async function runR2Only(p:Ports,year:number,deadline:number){
  return {status,pages,rows,year:c.year,archivedBytes:c.bytes,archivedPages:c.pages}
 }
 
+const rosterEnvelope=z.object({
+ dados:z.array(z.object({id:z.union([z.number().int().positive(),z.string()])})).max(100),
+ links:z.array(z.object({rel:z.string()}))
+})
+
+export function rosterPage(raw:Buffer){
+ const data=rosterEnvelope.parse(JSON.parse(raw.toString('utf8')))
+ return {ids:data.dados.map(row=>ownerSchema.parse(String(row.id))),next:data.links.some(link=>link.rel==='next')}
+}
+
 async function roster(year:number){
  const task={kind:'politician',roster:'period',year} as const
  const ids=new Set<string>()
  for(let page=1;page<=12;page++){
   const data=await readCollectionPage(task,page)
-  const result=parsePage(data.raw,task,page,data.url)
-  for(const entry of result.records)ids.add(ownerSchema.parse(entry.id))
+  const result=rosterPage(data.raw)
+  for(const id of result.ids)ids.add(id)
   if(!result.next)return [...ids].sort((a,b)=>Number(a)-Number(b))
  }
  throw Error('Cadastro excedeu o limite de páginas; coleta não avançou')
 }
 
+type Stage='checkpoint_read'|'roster'|'source_page'|'archive_write_readback'|'checkpoint_save'
+function safeFailure(error:unknown):string{
+ for(let depth=0;depth<4&&error instanceof Error;depth++,error=error.cause){
+  const code=(error as {code?:unknown}).code
+  if(typeof code==='string'&&/^(EAI_AGAIN|ENOTFOUND|ETIMEDOUT|ECONNRESET|ECONNREFUSED|EHOSTUNREACH)$/.test(code))return code
+  if(error instanceof CollectionBudgetExceeded)return 'source_budget'
+  if(/^(Competência inválida|Chaves ambíguas na página da Câmara|Envelope da Câmara inválido|Página fora do recorte|Quantidade fora do recorte)$/.test(error.message))return error.message
+ }
+ return 'no_detail'
+}
+
 if(import.meta.main){
  const deadline=Date.now()+240_000
  configureCollectionBudget({deadline,maxRequests:22,maxBytes:6*1024*1024})
+ let failedStage:Stage|undefined
+ let failedReason:string|undefined
+ const traced=async<T>(stage:Stage,read:()=>Promise<T>)=>{
+  try{return await read()}catch(error){
+   failedStage=stage
+   failedReason=safeFailure(error)
+   throw error
+  }
+ }
+ const checkpoint=r2ExpenseCheckpoint(),write=r2PageWriter()
  try{
-  const result=await runR2Only({...r2ExpenseCheckpoint(),roster,
-   fetch:(owner,year,page)=>collectExpensePage(owner,year,page,readCollectionPage,true),write:r2PageWriter()
+  const result=await runR2Only({
+   read:()=>traced('checkpoint_read',checkpoint.read),
+   save:(body,etag)=>traced('checkpoint_save',()=>checkpoint.save(body,etag)),
+   roster:year=>traced('roster',()=>roster(year)),
+   fetch:(owner,year,page)=>traced('source_page',()=>collectExpensePage(owner,year,page,readCollectionPage,true)),
+   write:file=>traced('archive_write_readback',()=>write(file))
   },new Date().getUTCFullYear(),deadline)
   console.log('OBSERVABR_R2_ONLY_SUMMARY='+JSON.stringify(result))
   if(result.status==='storage_guard')process.exitCode=1
  }catch{
-  console.error('R2_ONLY_FAILED: verifique credencial, origem e checkpoint; nenhuma escrita no Supabase')
+  console.error('R2_ONLY_FAILED stage='+ (failedStage??'state_validation')+' reason='+(failedReason??'no_detail')+'; nenhuma escrita no Supabase')
   process.exitCode=1
  }finally{configureCollectionBudget()}
 }

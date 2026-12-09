@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {runR2Only} from '../scripts/storage/collect-expenses-r2-only.ts'
+import {runR2Only,rosterPage} from '../scripts/storage/collect-expenses-r2-only.ts'
 type Ports=Parameters<typeof runR2Only>[0]
 const now=()=>Date.now()+240_000
 
@@ -47,4 +47,14 @@ test('orçamento acumulado não reinicia com a virada do ano',async()=>{
  ports.read=async()=>({body:{version:1,revision:'1b6bdb52-392c-4a16-b38f-e754bfcdf478',year:2026,owners:['123'],index:1,page:1,pages:32768,bytes:65536},etag:'old'})
  assert.equal((await runR2Only(ports,2027,now())).status,'storage_guard')
  assert.deepEqual(calls,[])
+})
+
+
+test('cadastro da coleta usa só o ID e tolera variantes da mesma pessoa',()=>{
+ const raw=Buffer.from(JSON.stringify({
+  dados:[{id:123,nome:'A',siglaPartido:'X'},{id:123,nome:'Outra grafia',siglaPartido:'Y'},{id:456,nome:'B'}],
+  links:[{rel:'next'}]
+ }))
+ assert.deepEqual(rosterPage(raw),{ids:['123','123','456'],next:true})
+ assert.throws(()=>rosterPage(Buffer.from(JSON.stringify({dados:[{id:'../123'}],links:[]}))))
 })
