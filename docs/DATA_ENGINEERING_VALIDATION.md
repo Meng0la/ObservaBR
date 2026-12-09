@@ -1,5 +1,13 @@
 # Engenharia de dados — validação em andamento
 
+## Piloto: coleta de despesas no R2 antes da indexação — 08/12/2026
+
+Amostra independente da API oficial: 100 despesas em uma página; o JSON minimizado foi enviado ao R2 privado e relido byte a byte, sem passar pelo banco. Não representa o acervo integral nem a rotina em produção.
+
+O piloto integrado é manual na main, no workflow de coleta geral, com até 10 requisições e confirmação prévia de visibilidade e franquia. O R2 recebe uma projeção sem CPF, fornecedor ou URL de documento; o hash da resposta original e a referência de campo ligam o objeto à evidência completa que o Scout preserva de forma restrita na transação existente do Supabase. A etapa de validação em PR não grava em R2. Falha no R2 mantém o checkpoint da página e interrompe o piloto. A coleta programada permanece inalterada. Não há migração SQL nem deploy separado; não há exclusão nem liberação de espaço nesta etapa.
+
+Validação local desta revisão: typecheck, build e 12 testes direcionados aprovados. Antes de publicar, revisar CI, autorização do mantenedor, limite financeiro acumulado e o primeiro lote real. Rollback: deixar o modo R2 desligado e continuar a coleta padrão; se necessário, reverter o PR, sem apagar objetos nem reexecutar migrações.
+
 ## Painel de despesas rastreáveis — 08/12/2026
 
 O agregado e a listagem compartilham a normalização de categoria e filtram ano e mês sobre a competência informada pela fonte. CSV e JSON usam o mesmo recorte da página. O teste de integração compara `/api/expenses/dashboard` e `/api/records` com comprovante emitido no ano anterior, valor pendente, categorias com espaços, categorias ausentes e representantes distintos. As datas máximas de coleta e verificação são calculadas separadamente para o recorte e os meses observados não equivalem a cobertura integral. A publicação dispensa migrations e o rollback consiste em reverter a alteração.

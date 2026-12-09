@@ -15,7 +15,8 @@ export async function collectExpensePage(owner:string,year:number,page:number,re
   if(data.year!==year||!Number.isInteger(data.month)||Number(data.month)<1||Number(data.month)>12)throw Error('Competência inválida')
   return {id,date,category:title,reportedNet:amount,gross:data.gross,withheld:data.withheld,month:data.month,field}
  })
- const payload={version:1,source:'camara',kind:'expense',owner,year,page,url,next,records:data}
+ const sourceSha256=createHash('sha256').update(response.raw).digest('hex')
+ const payload={version:1,sourceSha256,source:'camara',kind:'expense',owner,year,page,url,next,records:data}
  const bytes=Buffer.from(JSON.stringify(payload)+'\n')
  const sha256=createHash('sha256').update(bytes).digest('hex')
  const filename=`observabr-ingest-v1-camara-expense-${owner}-${year}-p${page}-${sha256}.json`

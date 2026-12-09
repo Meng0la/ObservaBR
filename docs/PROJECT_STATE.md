@@ -1,5 +1,13 @@
 # Continuidade — ObservaBR
 
+## Piloto: coleta de despesas no R2 antes da indexação — 08/12/2026
+
+Amostra independente da API oficial: 100 despesas em uma página; o JSON minimizado foi enviado ao R2 privado e relido byte a byte, sem passar pelo banco. Não representa o acervo integral nem a rotina em produção.
+
+O piloto integrado é manual na main, no workflow de coleta geral, com até 10 requisições e confirmação prévia de visibilidade e franquia. O R2 recebe uma projeção sem CPF, fornecedor ou URL de documento; o hash da resposta original e a referência de campo ligam o objeto à evidência completa que o Scout preserva de forma restrita na transação existente do Supabase. A etapa de validação em PR não grava em R2. Falha no R2 mantém o checkpoint da página e interrompe o piloto. A coleta programada permanece inalterada. Não há migração SQL nem deploy separado; não há exclusão nem liberação de espaço nesta etapa.
+
+Validação local desta revisão: typecheck, build e 12 testes direcionados aprovados. Antes de publicar, revisar CI, autorização do mantenedor, limite financeiro acumulado e o primeiro lote real. Rollback: deixar o modo R2 desligado e continuar a coleta padrão; se necessário, reverter o PR, sem apagar objetos nem reexecutar migrações.
+
 ## Reconciliação do histórico do índice de busca — 08/12/2026
 
 A versão `20261208140504` foi executada anteriormente no Supabase. A checagem somente de leitura confirmou o registro no histórico remoto, a ausência de `records_search` e a presença de `records_fts`. O arquivo canônico traz o mesmo efeito lógico e verifica a definição do índice via catálogo. O OID e o contador de uso do banco que recebeu a operação original ficam restritos àquela operação. A variante portável preserva o índice textual e aborta se o índice candidato tiver definição inesperada.
