@@ -117,7 +117,8 @@ test('painel abre os registros do mesmo recorte e permite nova tentativa após 5
   const category='PASSAGENS & TRANSPORTES'
   const expense={...fixture,kind:'expense',id:'expense-test',owner:'10',title:'Comprovante de teste',
     date:'2025-12-30',amount:'50.00',data:{year:2026,month:1,category}}
-  let fail=true
+  let fail=false
+  let stale=false
   let lastQuery
   const errors=[]
   page.on('pageerror',error=>errors.push(error.message))
@@ -126,7 +127,7 @@ test('painel abre os registros do mesmo recorte e permite nova tentativa após 5
     if(url.pathname==='/api/expenses/dashboard'){
       if(fail)return route.fulfill({status:503,json:{error:'Solicitação indisponível'}})
       return route.fulfill({json:{total:'50',records:26,pending:1,categories:[category],
-        dashboardSnapshotAt:'2026-02-06T00:00:00Z',
+        ...(stale?{dashboardSnapshotAt:'2026-02-06T00:00:00Z'}:{}),
         lastCollected:'2026-02-03T00:00:00Z',lastVerified:'2026-02-05T00:00:00Z',
         breakdown:[{category,total:'50',pending:1}],months:[{month:'1',total:'50',pending:1}],
         ranking:[{owner:'10',name:'Deputado de teste',total:'50',pending:1}]}})
@@ -140,9 +141,17 @@ test('painel abre os registros do mesmo recorte e permite nova tentativa após 5
   const base=server.resolvedUrls.local[0]
   const dashboard=base+'#despesas?'+new URLSearchParams({year:'2026',category})
   await page.goto(dashboard)
+  const results=page.getByRole('region',{name:'Resultados de despesas'})
+  await results.getByText('Competências com registros: 01/2026',{exact:true}).waitFor()
+  assert.equal(await results.evaluate(section=>Array.from(section.childNodes)
+    .some(node=>node.nodeType===Node.TEXT_NODE&&node.textContent.trim()==='null')),false)
+  assert.equal(await results.getByRole('status').count(),0)
+  fail=true
+  await page.reload()
   await page.getByRole('button',{name:'Tentar calcular novamente'}).waitFor()
   assert.equal(new URLSearchParams((await page.getByRole('link',{name:'Consultar registros e comprovantes deste recorte'}).getAttribute('href')).split('?')[1]).get('category'),category)
   fail=false
+  stale=true
   await page.getByRole('button',{name:'Tentar calcular novamente'}).click()
   await page.getByText('Competências com registros: 01/2026',{exact:true}).waitFor()
   await page.getByText(/A atualização está temporariamente indisponível\. Totais calculados em/).waitFor()
