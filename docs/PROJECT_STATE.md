@@ -1,5 +1,11 @@
 # Continuidade — ObservaBR
 
+## Timeout do painel de despesas — 09/12/2026
+
+O Render registrou cancelamentos PostgreSQL (`57014`) e o painel de 2026 respondeu 503 após o timeout de 5 s. Em diagnóstico somente leitura, a agregação levou 8,76 s e a varredura de registros dominou o tempo. A rota passa a ter timeout de 12 s, cache de até 32 recortes com frescor de 60 s e uma consulta por recorte simultâneo, mantendo o teto de duas consultas distintas. Em indisponibilidade transitória ou saturação, pode servir uma cópia do mesmo recorte com menos de 15 minutos, identificada na tela pela data do cálculo. Uma instância sem cópia válida ainda informa indisponibilidade.
+
+Publicação por PR e deploy do runtime, sem migration. Rollback pela reversão do commit. A melhoria deve ser confirmada em HTTPS após publicação, com consultas do mesmo recorte e recortes diferentes.
+
 ## Piloto: coleta de despesas no R2 antes da indexação — 08/12/2026
 
 Amostra independente da API oficial: 100 despesas em uma página; o JSON minimizado foi enviado ao R2 privado e relido byte a byte, sem passar pelo banco. Não representa o acervo integral nem a rotina em produção.
