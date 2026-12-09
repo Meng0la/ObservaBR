@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto'
+import initialRoster from './camara-expense-roster-2026.json' with {type:'json'}
 import {z} from 'zod'
 import {CollectionBudgetExceeded,configureCollectionBudget,readCollectionPage} from '../../packages/collectors/camara/index.ts'
 import {r2ExpenseCheckpoint,r2PageWriter} from '../../packages/scout/r2-first.ts'
@@ -19,6 +20,7 @@ type Ports={
  read:()=>Promise<{etag:string,body:unknown}|null>
  save:(body:Cursor,etag:string|null)=>Promise<void>
  roster:(year:number)=>Promise<string[]>
+ bootstrap?:(year:number)=>string[]|null
  fetch:(owner:string,year:number,page:number)=>Promise<Archive>
  write:(file:Archive)=>Promise<void>
 }
@@ -32,7 +34,7 @@ export async function runR2Only(p:Ports,year:number,deadline:number){
  if(initial.bytes>=maxBytes||initial.pages>=maxPages)return {status:'storage_guard',pages:0,rows:0}
  let c=initial
  if(c.index===c.owners.length){
-  const owners=await p.roster(year)
+  const owners=(!checkpoint?p.bootstrap?.(year):null)??await p.roster(year)
   if(!owners.length)throw Error('Lista oficial de deputados vazia')
   c=cursorSchema.parse({...c,year,owners,index:0,page:1})
  }
@@ -83,8 +85,10 @@ type Stage='checkpoint_read'|'roster'|'source_page'|'archive_write_readback'|'ch
 function safeFailure(error:unknown):string{
  for(let depth=0;depth<4&&error instanceof Error;depth++,error=error.cause){
   const code=(error as {code?:unknown}).code
-  if(typeof code==='string'&&/^(EAI_AGAIN|ENOTFOUND|ETIMEDOUT|ECONNRESET|ECONNREFUSED|EHOSTUNREACH)$/.test(code))return code
+  if(typeof code==='string'&&/^(EAI_AGAIN|ENOTFOUND|ETIMEDOUT|ECONNRESET|ECONNREFUSED|EHOSTUNREACH|ABORT_ERR)$/.test(code))return code
   if(error instanceof CollectionBudgetExceeded)return 'source_budget'
+  if(error.name==='AbortError'||error.name==='TimeoutError')return 'source_timeout'
+  if(/^Câmara HTTP [1-5][0-9]{2}$/.test(error.message))return error.message
   if(/^(Competência inválida|Chaves ambíguas na página da Câmara|Envelope da Câmara inválido|Página fora do recorte|Quantidade fora do recorte)$/.test(error.message))return error.message
  }
  return 'no_detail'
@@ -105,6 +109,7 @@ if(import.meta.main){
  const checkpoint=r2ExpenseCheckpoint(),write=r2PageWriter()
  try{
   const result=await runR2Only({
+   bootstrap:year=>year===initialRoster.year&&Date.now()>=Date.parse(initialRoster.checkedOn)&&Date.now()-Date.parse(initialRoster.checkedOn)<14*86400_000?initialRoster.owners:null,
    read:()=>traced('checkpoint_read',checkpoint.read),
    save:(body,etag)=>traced('checkpoint_save',()=>checkpoint.save(body,etag)),
    roster:year=>traced('roster',()=>roster(year)),
