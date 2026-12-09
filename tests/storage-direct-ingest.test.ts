@@ -23,3 +23,13 @@ test('recusa URL, identificação ou competência fora do escopo',async()=>{
  await assert.rejects(collectExpensePage(task.owner,task.year,1,fixture(2026,'https://example.com/')),/fora do recorte/)
  await assert.rejects(collectExpensePage('../204368',task.year,1,fixture()),/Identificador/)
 })
+
+test('coletor só devolve a despesa para indexar após o arquivo confirmado',async()=>{
+ const {withR2First,R2FirstUnavailable}=await import('../packages/scout/r2-first.ts')
+ const events:string[]=[]
+ const run=withR2First(async artifact=>{assert.equal(artifact.rows,1);events.push('r2')},async()=>{events.push('source');return fixture()()})
+ await run(task).then(()=>events.push('index'))
+ assert.deepEqual(events,['source','r2','index'])
+ const fail=withR2First(async()=>{throw Error('segredo não deve aparecer')},fixture())
+ await assert.rejects(fail(task),err=>err instanceof R2FirstUnavailable&&!err.message.includes('segredo'))
+})

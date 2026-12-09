@@ -2,6 +2,10 @@ name: Coleta geral autônoma
 on:
   workflow_dispatch:
     inputs:
+      r2_first:
+        description: Piloto de despesas com R2 privado confirmado e folga gratuita
+        type: boolean
+        default: false
       max_batches:
         description: Máximo de lotes encadeados nesta sessão
         default: '4'
@@ -36,15 +40,24 @@ jobs:
       - name: Executar BACKFILL contínuo ou SYNC periódico
         shell: bash
         run: |
-          set -uo pipefail
+          set -euo pipefail
           if [ -z "$DATABASE_URL" ]; then
             echo 'Configure o secret OBSERVABR_SCOUT_DATABASE_URL antes de ativar a operação.'
             exit 1
           fi
+          kind=all
+          if [[ "$OBSERVABR_R2_FIRST" == true ]]; then
+            [[ "$GITHUB_REF" == refs/heads/main ]] || exit 1
+            kind=expense
+            MAX_BATCHES=1
+            GLOBAL_MAX_TASKS=10
+            GLOBAL_MAX_REQUESTS=10
+            GLOBAL_MAX_SECONDS=480
+          fi
           log_file=$(mktemp)
           set +e
           timeout --signal=TERM --kill-after=30s 2580s node scripts/collect-continuously.ts \
-            --kind=all --year=2026 --years=2026,2025,2023,2024 \
+            "--kind=$kind" --year=2026 --years=2026,2025,2023,2024 \
             --max-tasks=100 --max-requests=100 --max-seconds=600 \
             "--max-batches=$MAX_BATCHES" "--global-max-tasks=$GLOBAL_MAX_TASKS" \
             "--global-max-requests=$GLOBAL_MAX_REQUESTS" "--global-max-seconds=$GLOBAL_MAX_SECONDS" \
@@ -61,6 +74,12 @@ jobs:
           rm -f "$log_file"
           exit "$status"
         env:
+          OBSERVABR_R2_FIRST: ${{ github.event_name == 'workflow_dispatch' && inputs.r2_first }}
+          R2_ENDPOINT: ${{ github.event_name == 'workflow_dispatch' && inputs.r2_first && vars.R2_ENDPOINT || '' }}
+          R2_BUCKET: ${{ github.event_name == 'workflow_dispatch' && inputs.r2_first && vars.R2_BUCKET || '' }}
+          AWS_DEFAULT_REGION: ${{ github.event_name == 'workflow_dispatch' && inputs.r2_first && vars.R2_REGION || '' }}
+          AWS_ACCESS_KEY_ID: ${{ github.event_name == 'workflow_dispatch' && inputs.r2_first && secrets.R2_ACCESS_KEY_ID || '' }}
+          AWS_SECRET_ACCESS_KEY: ${{ github.event_name == 'workflow_dispatch' && inputs.r2_first && secrets.R2_SECRET_ACCESS_KEY || '' }}
           DATABASE_URL: ${{ secrets.OBSERVABR_SCOUT_DATABASE_URL }}
           NODE_EXTRA_CA_CERTS: ${{ github.workspace }}/infrastructure/certs/supabase-prod-ca-2021.crt
           MAX_BATCHES: ${{ github.event_name == 'schedule' && '4' || inputs.max_batches }}

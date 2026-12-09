@@ -3,14 +3,14 @@ import {writeFile} from 'node:fs/promises'
 import {join} from 'node:path'
 import {collectionUrl,configureCollectionBudget,parsePage,readCollectionPage} from '../../packages/collectors/camara/index.ts'
 
-export async function collectExpensePage(owner:string,year:number,page:number,read=readCollectionPage){
+export async function collectExpensePage(owner:string,year:number,page:number,read=readCollectionPage,allowEmpty=false){
  if(year<2008||year>new Date().getUTCFullYear()||!Number.isInteger(year))throw Error('Ano inválido')
  const task={kind:'expense',owner,year} as const
  const url=collectionUrl(task,page).href
  const response=await read(task,page)
  if(response.url!==url||response.page!==page||!response.raw.length||response.raw.length>512*1024)throw Error('Página fora do recorte')
  const {records,next}=parsePage(response.raw,task,page,url)
- if(records.length<1||records.length>100)throw Error('Quantidade fora do recorte')
+ if((!allowEmpty&&records.length<1)||records.length>100)throw Error('Quantidade fora do recorte')
  const data=records.map(({id,date,title,amount,data,field})=>{
   if(data.year!==year||!Number.isInteger(data.month)||Number(data.month)<1||Number(data.month)>12)throw Error('Competência inválida')
   return {id,date,category:title,reportedNet:amount,gross:data.gross,withheld:data.withheld,month:data.month,field}

@@ -1,6 +1,7 @@
 import {database} from '../packages/database/index.ts'
-import {validateBatch,type BatchConfig} from '../packages/scout/general-batch.ts'
+import {generalBatch,validateBatch,type BatchConfig} from '../packages/scout/general-batch.ts'
 import {continuousCollection,validateContinuous,type ContinuousConfig} from '../packages/scout/continuous.ts'
+import {r2PageWriter,withR2First} from '../packages/scout/r2-first.ts'
 import type {Task} from '../packages/collectors/camara/index.ts'
 
 const args=process.argv.slice(2)
@@ -14,10 +15,13 @@ if(years)batch.years=years.split(',').map((raw,i)=>{if(!/^\d+$/.test(raw))throw 
 validateBatch(batch)
 const config:ContinuousConfig={batch,syncBatch:{...batch,maxTasks:10,maxRequests:12,maxSeconds:180,maxBytes:3*1024*1024},maxBatches:integer('max-batches',4),maxTasks:integer('global-max-tasks',400),maxRequests:integer('global-max-requests',400),maxSeconds:integer('global-max-seconds',2400),intervalSeconds:integer('interval-seconds',15),maxBackoffSeconds:integer('max-backoff-seconds',300)}
 validateContinuous(config)
+const r2First=process.env.OBSERVABR_R2_FIRST==='true'
+if(r2First&&(kind!=='expense'||config.maxTasks>10||config.maxRequests>10||config.maxBatches!==1))throw Error('R2 primeiro: limite de piloto obrigatório')
+const archiveFetcher=r2First?withR2First(r2PageWriter()):undefined
 const target=new URL(process.env.DATABASE_URL||'')
 if(target.hostname.endsWith('.pooler.supabase.com')&&target.port!=='5432')throw Error('Scout exige Session pooler na porta 5432')
 const pool=database(),db=await pool.connect();let stopping=false
 process.on('SIGTERM',()=>{stopping=true});process.on('SIGINT',()=>{stopping=true})
-try{const result=await continuousCollection(db,config,()=>stopping);console.log(`OBSERVABR_SUMMARY=${JSON.stringify(result)}`)}
+try{const result=await continuousCollection(db,config,()=>stopping,(client,c,_fetch,shouldStop)=>generalBatch(client,c,archiveFetcher,shouldStop));console.log(`OBSERVABR_SUMMARY=${JSON.stringify(result)}`)}
 catch(error){const message=error instanceof Error?error.message:String(error);console.error(message);console.log(`OBSERVABR_SUMMARY=${JSON.stringify({status:'failed',error:message})}`);process.exitCode=1}
 finally{db.release(true);await pool.end()}
