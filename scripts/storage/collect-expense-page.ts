@@ -20,7 +20,7 @@ export async function collectExpensePage(owner:string,year:number,page:number,re
  const bytes=Buffer.from(JSON.stringify(payload)+'\n')
  const sha256=createHash('sha256').update(bytes).digest('hex')
  const filename=`observabr-ingest-v1-camara-expense-${owner}-${year}-p${page}-${sha256}.json`
- return {bytes,sha256,filename,rows:data.length}
+ return {bytes,sha256,filename,rows:data.length,next}
 }
 
 if(import.meta.main){
