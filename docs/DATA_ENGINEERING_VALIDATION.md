@@ -207,3 +207,28 @@ PR #18 merged c2455bb, sete workflows aprovados; execução real 46693132752 att
 - Histórico mensal #30 integrado e piloto ativo no Render Free: abril/junho verificados via R2 privado, mesmos valores e pendências no perfil de teste, health OK. O piloto anterior depende da autoridade do PostgreSQL para selecionar grupos.
 - Detalhe #31 integrado com flag desligada por padrão. Ensaios locais com uma despesa real de maio em PGlite: remoção direta bloqueada por vínculo; remoção controlada em cópia isolada manteve detalhe 200 com corpo idêntico via objeto de teste; listagem e gráfico não incluíram a linha. SQL restaurou linha, vínculo e as três respostas. Ativação e objeto real do detalhe dependem da verificação operacional, não inferir pela integração da branch.
 - Novo piloto de contingência: réplica privada de um perfil, listagem exata por datas/ordem decrescente, detalhe por ID e gráfico. O Supabase segue como fonte principal. A réplica congelada entra apenas em indisponibilidade e informa sua data; idade máxima de 24h. Sem merge de linhas excluídas, cobertura global, cron, deploy ou limpeza assumidos. Próximo checkpoint: revisar PR, validar exportação, cobertura, franquia e simular alternância/retorno por pontos de entrada em ambiente isolado. Runbook: [R2_OWNER_REPLICA.md](R2_OWNER_REPLICA.md).
+
+## Coleta temporária de despesas só no R2
+
+A configuração padrão não muda. Só com a variável de repositório
+`OBSERVABR_R2_ONLY_ENABLED=true` a coleta principal usa exclusivamente o
+R2 privado e os coletores legados que escrevem no Supabase (geral, Scout e
+CEAP) ficam pausados. Cadastro, proposições e votações não são migrados por
+esse fluxo. A API continua servindo o acervo antigo: os novos arquivos não
+entram automaticamente no painel público, nem constituem backup integral.
+
+A cada rodada do Actions, o coletor percorre até oito páginas das despesas
+do ano corrente do cadastro oficial, retomando no checkpoint privado. Cada
+objeto minimizado é endereçado pelo conteúdo, gravado condicionalmente e
+relido. Só páginas confirmadas avançam o checkpoint; o ETag evita sobrescrever
+progresso concorrente. Não há credencial nem conexão Supabase no job R2.
+A parada interna é 256 MiB ou 32.768 páginas processadas, o que vier primeiro;
+isso não é um teto de cobrança da conta Cloudflare, que deve ser conferida
+antes da ativação. Nenhuma exclusão do acervo nem alteração à API.
+
+Ativação: verificar CI, bucket Standard privado, franquia atual e ausência de
+jobs legados ativos. Habilitar a variável, executar uma vez na main e validar
+`OBSERVABR_R2_ONLY_SUMMARY`, releitura e retomada via próximo checkpoint. Para
+pausar ambas as coletas, pausar o workflow principal sem reativar as rotinas
+legadas. Para voltar à configuração anterior, remover a variável após conferir
+que nenhum job R2 está ativo. Os objetos arquivados são preservados.

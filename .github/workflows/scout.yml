@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   enrichment:
-    if: github.event_name == 'workflow_dispatch' || vars.OBSERVABR_SCOUT_ENABLED == 'true'
+    if: vars.OBSERVABR_R2_ONLY_ENABLED != 'true' && (github.event_name == 'workflow_dispatch' || vars.OBSERVABR_SCOUT_ENABLED == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 7
     steps:

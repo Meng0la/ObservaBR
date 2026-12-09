@@ -1,0 +1,85 @@
+import {randomUUID} from 'node:crypto'
+import {z} from 'zod'
+import {CollectionBudgetExceeded,configureCollectionBudget,parsePage,readCollectionPage} from '../../packages/collectors/camara/index.ts'
+import {r2ExpenseCheckpoint,r2PageWriter} from '../../packages/scout/r2-first.ts'
+import {collectExpensePage} from './collect-expense-page.ts'
+
+const maxBytes=256*1024*1024
+const maxPages=32768
+const pagesPerRun=8
+const ownerSchema=z.string().regex(/^[1-9]\d{0,12}$/)
+const cursorSchema=z.object({
+ version:z.literal(1),revision:z.string().uuid(),year:z.number().int().min(2026).max(2100),
+ owners:z.array(ownerSchema).max(1200),index:z.number().int().min(0),page:z.number().int().min(1).max(100000),
+ bytes:z.number().int().min(0).max(maxBytes),pages:z.number().int().min(0).max(maxPages)
+}).strict().refine(c=>new Set(c.owners).size===c.owners.length&&c.index<=c.owners.length&&(c.index<c.owners.length||c.page===1),'Checkpoint inconsistente')
+type Cursor=z.infer<typeof cursorSchema>
+type Archive=Awaited<ReturnType<typeof collectExpensePage>>
+type Ports={
+ read:()=>Promise<{etag:string,body:unknown}|null>
+ save:(body:Cursor,etag:string|null)=>Promise<void>
+ roster:(year:number)=>Promise<string[]>
+ fetch:(owner:string,year:number,page:number)=>Promise<Archive>
+ write:(file:Archive)=>Promise<void>
+}
+
+export async function runR2Only(p:Ports,year:number,deadline:number){
+ const checkpoint=await p.read()
+ const initial:Cursor=checkpoint?cursorSchema.parse(checkpoint.body):{
+  version:1,revision:randomUUID(),year,owners:[],index:0,page:1,bytes:0,pages:0
+ }
+ if(initial.year>year)throw Error('Ano do checkpoint está no futuro')
+ if(initial.bytes>=maxBytes||initial.pages>=maxPages)return {status:'storage_guard',pages:0,rows:0}
+ let c=initial
+ if(c.index===c.owners.length){
+  const owners=await p.roster(year)
+  if(!owners.length)throw Error('Lista oficial de deputados vazia')
+  c=cursorSchema.parse({...c,year,owners,index:0,page:1})
+ }
+ let pages=0,rows=0
+ let failure:unknown
+ let status='ok'
+ try{
+  while(pages<pagesPerRun&&c.index<c.owners.length){
+   if(Date.now()>=deadline-60_000){status='time_guard';break}
+   const file=await p.fetch(c.owners[c.index],c.year,c.page)
+   if(c.bytes+file.bytes.length>maxBytes||c.pages>=maxPages){status='storage_guard';break}
+   await p.write(file)
+   c={...c,index:file.next?c.index:c.index+1,page:file.next?c.page+1:1,bytes:c.bytes+file.bytes.length,pages:c.pages+1}
+   pages++;rows+=file.rows
+  }
+ }catch(error){
+  if(error instanceof CollectionBudgetExceeded)status='request_guard'
+  else failure=error
+ }
+ if(pages>0)await p.save(cursorSchema.parse({...c,revision:randomUUID()}),checkpoint?.etag??null)
+ if(failure)throw Error('Coleta R2 interrompida; a última página sem confirmação não foi avançada',{cause:failure})
+ return {status,pages,rows,year:c.year,archivedBytes:c.bytes,archivedPages:c.pages}
+}
+
+async function roster(year:number){
+ const task={kind:'politician',roster:'period',year} as const
+ const ids=new Set<string>()
+ for(let page=1;page<=12;page++){
+  const data=await readCollectionPage(task,page)
+  const result=parsePage(data.raw,task,page,data.url)
+  for(const entry of result.records)ids.add(ownerSchema.parse(entry.id))
+  if(!result.next)return [...ids].sort((a,b)=>Number(a)-Number(b))
+ }
+ throw Error('Cadastro excedeu o limite de páginas; coleta não avançou')
+}
+
+if(import.meta.main){
+ const deadline=Date.now()+240_000
+ configureCollectionBudget({deadline,maxRequests:22,maxBytes:6*1024*1024})
+ try{
+  const result=await runR2Only({...r2ExpenseCheckpoint(),roster,
+   fetch:(owner,year,page)=>collectExpensePage(owner,year,page,readCollectionPage,true),write:r2PageWriter()
+  },new Date().getUTCFullYear(),deadline)
+  console.log('OBSERVABR_R2_ONLY_SUMMARY='+JSON.stringify(result))
+  if(result.status==='storage_guard')process.exitCode=1
+ }catch{
+  console.error('R2_ONLY_FAILED: verifique credencial, origem e checkpoint; nenhuma escrita no Supabase')
+  process.exitCode=1
+ }finally{configureCollectionBudget()}
+}
