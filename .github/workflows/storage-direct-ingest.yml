@@ -1,0 +1,100 @@
+name: Coleta direta privada R2 (piloto)
+on:
+  pull_request:
+    paths:
+      - 'scripts/storage/collect-expense-page.ts'
+      - 'tests/storage-direct-ingest.test.ts'
+      - '.github/workflows/storage-direct-ingest.yml'
+      - 'packages/collectors/camara/**'
+  workflow_dispatch:
+    inputs:
+      owner:
+        description: ID oficial do deputado
+        type: string
+        required: true
+        default: '204368'
+      year:
+        description: Ano da coleta
+        type: string
+        required: true
+        default: '2026'
+      page:
+        description: Número da página (até 100 despesas por execução)
+        type: string
+        required: true
+        default: '1'
+      cost_checked:
+        description: Confirme bucket privado Standard, cobrança zero e folga
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+concurrency:
+  group: ${{ format('storage-direct-ingest-{0}', github.ref) }}
+  cancel-in-progress: false
+jobs:
+  pilot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.22.3
+          cache: npm
+      - run: npm ci --omit=dev --no-audit --no-fund
+      - run: node --test tests/storage-direct-ingest.test.ts
+      - name: Baixar e validar somente uma página oficial
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.cost_checked
+        env:
+          OWNER: ${{ inputs.owner }}
+          YEAR: ${{ inputs.year }}
+          PAGE: ${{ inputs.page }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          export OUTPUT_DIR="$RUNNER_TEMP/r2-direct-ingest"
+          mkdir -m 700 "$OUTPUT_DIR"
+          node scripts/storage/collect-expense-page.ts > "$OUTPUT_DIR/result.json"
+      - name: Gravar no R2 privado sem sobrescrever e verificar releitura
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.cost_checked
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ vars.R2_ENDPOINT }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+          AWS_DEFAULT_REGION: ${{ vars.R2_REGION }}
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          AWS_EC2_METADATA_DISABLED: 'true'
+          AWS_MAX_ATTEMPTS: '1'
+          AWS_PAGER: ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ -n "$AWS_ACCESS_KEY_ID" && -n "$AWS_SECRET_ACCESS_KEY" ]]
+          [[ "$R2_ENDPOINT" =~ ^https://[0-9a-f]{32}\.r2\.cloudflarestorage\.com$ && "$R2_BUCKET" == observabr-data-lake && "$AWS_DEFAULT_REGION" == auto ]]
+          root="$RUNNER_TEMP/r2-direct-ingest"
+          key=$(jq -er .filename "$root/result.json")
+          digest=$(jq -er .sha256 "$root/result.json")
+          [[ "$key" =~ ^observabr-ingest-v1-camara-expense-[1-9][0-9]{0,12}-20[0-9]{2}-p[1-9][0-9]{0,5}-[0-9a-f]{64}\.json$ && "$digest" =~ ^[0-9a-f]{64}$ && "$key" == *-"$digest".json ]]
+          export AWS_CONFIG_FILE="$root/aws-config"
+          aws configure set default.s3.addressing_style path
+          s3=(aws --endpoint-url "$R2_ENDPOINT" --region auto --no-cli-pager --cli-connect-timeout 8 --cli-read-timeout 12 s3api)
+          if ! "${s3[@]}" head-object --bucket "$R2_BUCKET" --key "$key" >/dev/null 2>"$root/head-error"; then
+            grep -Eq '[(]404[)]|[(]NotFound[)]|[(]NoSuchKey[)]' "$root/head-error"
+            "${s3[@]}" put-object --bucket "$R2_BUCKET" --key "$key" --body "$root/$key" --content-type application/json --if-none-match '*' --metadata "sha256=$digest" >/dev/null
+          fi
+          "${s3[@]}" get-object --bucket "$R2_BUCKET" --key "$key" "$root/recovered" >/dev/null
+          cmp -s "$root/$key" "$root/recovered"
+          test "$(sha256sum "$root/recovered" | cut -d' ' -f1)" = "$digest"
+          printf 'R2_DIRECT_INGEST_OK '
+          jq -c '{rows,bytes,sha256}' "$root/result.json"
+      - if: always()
+        run: rm -rf -- "$RUNNER_TEMP/r2-direct-ingest"
