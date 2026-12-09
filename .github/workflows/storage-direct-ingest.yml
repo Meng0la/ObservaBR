@@ -1,0 +1,27 @@
+name: Coleta direta privada R2 (piloto)
+on:
+  pull_request:
+    paths:
+      - 'scripts/storage/collect-expense-page.ts'
+      - 'tests/storage-direct-ingest.test.ts'
+      - '.github/workflows/storage-direct-ingest.yml'
+      - 'packages/collectors/camara/**'
+permissions:
+  contents: read
+concurrency:
+  group: ${{ format('storage-direct-ingest-{0}', github.ref) }}
+  cancel-in-progress: false
+jobs:
+  pilot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.22.3
+          cache: npm
+      - run: npm ci --omit=dev --no-audit --no-fund
+      - run: node --test tests/storage-direct-ingest.test.ts

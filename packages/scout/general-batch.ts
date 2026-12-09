@@ -5,6 +5,7 @@ import {collectionUrl,readCollectionPage,parsePage,configureCollectionBudget,col
 import {persist,enqueue,jobKey} from './store.ts'
 import {expensePlan} from './expense-reconciliation.ts'
 import {taskScope,refreshDays} from './backfill.ts'
+import {R2FirstUnavailable} from './r2-first.ts'
 
 export type BatchConfig={kinds:Task['kind'][];year:number;years?:number[];month?:number;owner?:string;maxTasks:number;maxSeconds:number;maxRequests:number;maxBytes:number;databaseLimitBytes:number;maxPending:number}
 type Fetcher=(task:Task,page:number)=>ReturnType<typeof readCollectionPage>
@@ -111,6 +112,10 @@ export async function generalBatch(db:pg.PoolClient,c:BatchConfig,fetcher:Fetche
     await persist(db,job.key,job.task,page,undefined,job.cycle_id,refreshDays(job.task))
     summary.pages++;summary.records+=page.records.length
    }catch(error){
+    if(error instanceof R2FirstUnavailable){
+     await db.query("update collection_jobs set status='queued',error=$2 where key=$1",[job.key,error.message])
+     throw error
+    }
     if(error instanceof CollectionBudgetExceeded||Date.now()>=deadline){
      await db.query("update collection_jobs set status='queued' where key=$1",[job.key]);summary.status='budget';break
     }
