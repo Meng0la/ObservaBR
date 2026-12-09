@@ -4,7 +4,7 @@ import {collectionUrl} from '../packages/collectors/camara/index.ts'
 import {collectExpensePage} from '../scripts/storage/collect-expense-page.ts'
 
 const task={kind:'expense',owner:'204368',year:2026} as const
-function fixture(year=task.year,url=collectionUrl(task).href){
+function fixture(year:number=task.year,url=collectionUrl(task).href){
  const raw=Buffer.from(JSON.stringify({dados:[{ano:year,mes:1,tipoDespesa:'Transporte',dataDocumento:'2026-01-01',valorLiquido:20,valorDocumento:20,valorGlosa:0,cnpjCpfFornecedor:'11122233344',nomeFornecedor:'Pessoa Fictícia',urlDocumento:'https://www.camara.leg.br/a?identificador=11122233344'}],links:[]}))
  return async()=>({page:1,url,raw})
 }
