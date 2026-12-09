@@ -91,20 +91,17 @@ export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetai
       return {status:'degraded',available:'replicated_expenses'}
     }
   })
-  let expenseDashboardActive=0
-  api.get('/api/expenses/dashboard',{config:{rateLimit:{max:12,timeWindow:'1 minute'}}},async(request,reply)=>{
-    const {year,category}=z.object({
-      year:expenseYear,
-      category:expenseCategory.optional()
-    }).strict().parse(request.query)
-    if(expenseDashboardActive>=2)return reply.code(503).header('Retry-After','1').send({error:'Consulta temporariamente ocupada'})
-    expenseDashboardActive++
+  const dashboardFreshMs=60_000
+  const dashboardFallbackMs=15*60_000
+  const dashboardCache=new Map<string,{at:number,data:Record<string,unknown>}>()
+  const dashboardPending=new Map<string,Promise<Record<string,unknown>>>()
+  async function readExpenseDashboard(year:number,category?:string){
     let client:pg.PoolClient|undefined
     try{
       client=await db.connect()
       await client.query('begin read only')
-      await client.query("set local statement_timeout='5s'")
-      const {rows}=await client.query(`
+      await client.query("set local statement_timeout='12s'")
+      const {rows}=await client.query<Record<string,unknown>>(`
         with expenses as materialized (
           select owner,data->>'month' as month,collected_at,verified_at,
             ${expenseCategorySql} as category,
@@ -135,7 +132,37 @@ export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetai
       await client.query('commit')
       return rows[0]
     }catch(error){if(client)await client.query('rollback');throw error}
-    finally{client?.release();expenseDashboardActive--}
+    finally{client?.release()}
+  }
+  api.get('/api/expenses/dashboard',{config:{rateLimit:{max:12,timeWindow:'1 minute'}}},async(request,reply)=>{
+    const {year,category}=z.object({year:expenseYear,category:expenseCategory.optional()}).strict().parse(request.query)
+    const key=JSON.stringify([year,category??null])
+    const cached=dashboardCache.get(key)
+    const age=cached?Date.now()-cached.at:Infinity
+    if(cached&&age<dashboardFreshMs)return cached.data
+    if(age>=dashboardFallbackMs)dashboardCache.delete(key)
+    const fallback=()=>{
+      if(!cached||Date.now()-cached.at>=dashboardFallbackMs)return undefined
+      reply.header('Cache-Control','no-store')
+      return {...cached.data,dashboardSnapshotAt:new Date(cached.at).toISOString()}
+    }
+    let pending=dashboardPending.get(key)
+    if(!pending){
+      if(dashboardPending.size>=2)return fallback()??reply.code(503).header('Retry-After','1').send({error:'Consulta temporariamente ocupada'})
+      pending=readExpenseDashboard(year,category).then(data=>{
+        dashboardCache.delete(key)
+        if(dashboardCache.size>=32)dashboardCache.delete(dashboardCache.keys().next().value!)
+        dashboardCache.set(key,{data,at:Date.now()})
+        return data
+      }).finally(()=>dashboardPending.delete(key))
+      dashboardPending.set(key,pending)
+    }
+    try{return await pending}
+    catch(error){
+      const previous=isDataUnavailable(error)?fallback():undefined
+      if(previous)return previous
+      throw error
+    }
   })
   api.get('/api/coverage',{config:{rateLimit:{max:12,timeWindow:'1 minute'}}},async (request,reply)=>{
     const query=z.object({kind:kinds.default('expense'),year:z.coerce.number().int().min(2008).max(new Date().getUTCFullYear()).default(new Date().getUTCFullYear()),

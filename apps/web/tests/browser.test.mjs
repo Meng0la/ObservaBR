@@ -126,6 +126,7 @@ test('painel abre os registros do mesmo recorte e permite nova tentativa após 5
     if(url.pathname==='/api/expenses/dashboard'){
       if(fail)return route.fulfill({status:503,json:{error:'Solicitação indisponível'}})
       return route.fulfill({json:{total:'50',records:26,pending:1,categories:[category],
+        dashboardSnapshotAt:'2026-02-06T00:00:00Z',
         lastCollected:'2026-02-03T00:00:00Z',lastVerified:'2026-02-05T00:00:00Z',
         breakdown:[{category,total:'50',pending:1}],months:[{month:'1',total:'50',pending:1}],
         ranking:[{owner:'10',name:'Deputado de teste',total:'50',pending:1}]}})
@@ -144,6 +145,7 @@ test('painel abre os registros do mesmo recorte e permite nova tentativa após 5
   fail=false
   await page.getByRole('button',{name:'Tentar calcular novamente'}).click()
   await page.getByText('Competências com registros: 01/2026',{exact:true}).waitFor()
+  await page.getByText(/A atualização está temporariamente indisponível\. Totais calculados em/).waitFor()
   await page.getByText(/Coleta mais recente no recorte: 03\/02\/2026 · Última verificação no recorte: 05\/02\/2026/).waitFor()
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
   const screenshots=process.env.OBSERVABR_EXPENSE_SCREENSHOTS

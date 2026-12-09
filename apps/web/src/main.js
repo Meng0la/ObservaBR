@@ -434,6 +434,9 @@ async function render(){
         ...[['Valor contabilizado',data.total==null?value(data.total):recordsLink(value(data.total))],['Registros no recorte',digits.format(data.records)],['Fora da soma',digits.format(data.pending)]]
           .map(([label,amount])=>el('div',{},el('dt',{},label),el('dd',{class:'mono'},amount))))
       content.replaceChildren(
+        data.dashboardSnapshotAt?el('p',{class:'notice',role:'status'},
+          'A atualização está temporariamente indisponível. Totais calculados em '+
+          new Date(data.dashboardSnapshotAt).toLocaleString('pt-BR')+'. Os registros podem ter mudado desde então.'):null,
         el('p',{class:'stamp'},'Competências com registros: '+(data.months.map(row=>competence(year,row.month)).join(', ')||'nenhuma competência mensal identificada')),
         el('p',{class:'stamp'},'Coleta mais recente no recorte: '+brDate(data.lastCollected)+' · Última verificação no recorte: '+brDate(data.lastVerified)),
         indicators,

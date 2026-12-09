@@ -22,10 +22,58 @@ test('painel valida o recorte e consulta valores agregados com parâmetros',asyn
     assert.equal(response.statusCode,200)
     assert.deepEqual(response.json(),dashboard)
     assert.equal(calls[0].sql,'begin read only')
+    assert.equal(calls[1].sql,"set local statement_timeout='12s'")
     assert.deepEqual(calls[2].params,['2025','Passagens'])
     assert.equal(calls[3].sql,'commit')
     assert.equal(released,true)
   }finally{await api.close()}
+})
+
+test('painel compartilha a consulta ativa e usa somente a cópia recente do mesmo filtro',async t=>{
+  const epoch=Date.parse('2026-12-09T14:00:00Z')
+  let now=epoch,loads=0,failure=''
+  t.mock.method(Date,'now',()=>now)
+  let signalStarted!:()=>void
+  const started=new Promise<void>(resolve=>{signalStarted=resolve})
+  let unblock!:()=>void
+  const wait=new Promise<void>(resolve=>{unblock=resolve})
+  const dashboard={categories:[],records:1,pending:0,total:'10',breakdown:[],months:[],ranking:[]}
+  const api=await app({connect:async()=>({
+    async query(sql:string){
+      if(sql.includes('with expenses')){
+        loads++
+        signalStarted()
+        await wait
+        if(failure)throw Object.assign(new Error('test database failure'),{code:failure})
+      }
+      return {rows:[dashboard]}
+    },
+    release(){}
+  })} as unknown as pg.Pool)
+  t.after(()=>api.close())
+  const url='/api/expenses/dashboard?year=2026'
+  const first=api.inject(url).then(result=>result)
+  await started
+  const duplicate=api.inject(url).then(result=>result)
+  unblock()
+  assert.deepEqual((await first).json(),dashboard)
+  assert.deepEqual((await duplicate).json(),dashboard)
+  assert.equal(loads,1)
+  assert.deepEqual((await api.inject(url)).json(),dashboard)
+  assert.equal(loads,1)
+
+  failure='57014'
+  now=epoch+61_000
+  const fallback=await api.inject(url)
+  assert.equal(fallback.statusCode,200)
+  assert.equal(fallback.headers['cache-control'],'no-store')
+  assert.deepEqual(fallback.json(),{...dashboard,dashboardSnapshotAt:new Date(epoch).toISOString()})
+  assert.equal((await api.inject(url+'&category=Passagens')).statusCode,503)
+  failure='42501'
+  assert.equal((await api.inject(url)).statusCode,503)
+  failure='57014'
+  now=epoch+15*60_000
+  assert.equal((await api.inject(url)).statusCode,503)
 })
 
 test('totais e registros compartilham competência, categoria, representante e conciliação', {skip:!process.env.TEST_DATABASE_URL}, async t=>{
