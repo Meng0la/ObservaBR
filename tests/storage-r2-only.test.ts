@@ -58,3 +58,19 @@ test('cadastro da coleta usa só o ID e tolera variantes da mesma pessoa',()=>{
  assert.deepEqual(rosterPage(raw),{ids:['123','123','456'],next:true})
  assert.throws(()=>rosterPage(Buffer.from(JSON.stringify({dados:[{id:'../123'}],links:[]}))))
 })
+
+
+test('cadastro validado é usado só para iniciar um checkpoint ausente',async()=>{
+ const {ports,calls}=fixture()
+ let bootstrap=0,fetchRoster=0
+ ports.bootstrap=()=>{bootstrap++;return ['123']}
+ ports.roster=async()=>{fetchRoster++;return ['456']}
+ await runR2Only(ports,2026,now())
+ assert.equal(calls[0],'123-2026-1')
+ assert.equal(fetchRoster,0)
+ calls.length=0
+ await runR2Only(ports,2026,now())
+ assert.equal(calls[0],'456-2026-1')
+ assert.equal(bootstrap,1)
+ assert.equal(fetchRoster,1)
+})
