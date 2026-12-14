@@ -157,17 +157,59 @@ function normalize(task: Task, row: Row, url: string, index: number): PublicReco
   }
 }
 
-export function parsePage(raw: Buffer, task: Task, page: number, url: string) {
+// Only the private R2 evidence collector may preserve these source variants.
+function archiveMonetaryVariants(positions: readonly {row:Row;record:PublicRecord}[]) {
+  const byId=new Map<string,typeof positions[number][]>()
+  for(const position of positions){
+    const list=byId.get(position.record.id)??[]
+    list.push(position)
+    byId.set(position.record.id,list)
+  }
+  const variants=new Map<PublicRecord,{id:string;base:string}>()
+  for(const [id,group] of byId){
+    if(group.length<2)continue
+    const comparable=group.map(({row,record})=>{
+      const net=record.amount,gross=money(row.valorDocumento)
+      // These are distinct source observations, not approved accounting revisions.
+      // Restrict the exception to document-backed rows with equal gross/net values;
+      // the main fingerprint check below still fails on discrepancies beyond that.
+      if(!record.data.documentId||!net||!gross||Number(net)!==Number(gross))return null
+      const cents=Math.round(Number(net)*100)
+      return {cents,rest:JSON.stringify(canonical(Object.fromEntries(Object.entries(row)
+        .filter(([key])=>key!=='valorDocumento'&&key!=='valorLiquido'))))}
+    })
+    const first=comparable[0]
+    if(!first||!comparable.every(v=>v&&v.rest===first.rest)||
+       new Set(comparable.map(v=>v?.cents)).size<2)continue
+    for(let i=0;i<group.length;i++){
+      const variant=createHash('sha256').update(JSON.stringify(['camara-r2-money-v1',id,comparable[i]!.cents])).digest('hex')
+      variants.set(group[i]!.record,{id:variant,base:id})
+    }
+  }
+  return variants
+}
+const canonical=(v:unknown):unknown=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Object.keys(v).sort().map(k=>[k,canonical((v as Row)[k])]):v
+
+export function parsePage(raw: Buffer, task: Task, page: number, url: string, archiveAmounts=false) {
   const body = object(JSON.parse(raw.toString('utf8')))
   if (!Array.isArray(body.dados) || !Array.isArray(body.links)) throw Error('Envelope da Câmara inválido')
   const records:PublicRecord[]=[]
   const observations:Array<{id:string,field:string}>=[]
   const identities=new Map<string,string>()
   const rawRows=new Set<string>()
+  const monetaryVariantOf=new Map<string,string>()
   let duplicates=0,representationVariants=0
-  const canonical=(v:unknown):unknown=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Object.keys(v).sort().map(k=>[k,canonical((v as Row)[k])]):v
-  for(const [index,value] of body.dados.entries()){
-    const row=object(value),record=normalize(task,row,url,index)
+  const positions=body.dados.map((value,index)=>{
+    const row=object(value)
+    return {row,record:normalize(task,row,url,index)}
+  })
+  const variants=archiveAmounts&&task.kind==='expense'?archiveMonetaryVariants(positions):null
+  for(const {row,record} of positions){
+    const variant=variants?.get(record)
+    if(variant){
+      monetaryVariantOf.set(variant.id,variant.base)
+      record.id=variant.id
+    }
     // Dated rosters may repeat the same institutional person with different parties.
     // Keep every source position; never select one of these as current affiliation.
     const identityRow=task.kind==='politician'&&task.roster==='period'?Object.fromEntries(Object.entries(row).filter(([key])=>key!=='siglaPartido')):row
@@ -181,7 +223,7 @@ export function parsePage(raw: Buffer, task: Task, page: number, url: string) {
     rawRows.add(rawFingerprint)
   }
   const next = body.links.some(link => object(link).rel === 'next')
-  return { page, url, raw, records, next,observations,sourceRows:body.dados.length,duplicates,representationVariants }
+  return { page, url, raw, records, next,observations,sourceRows:body.dados.length,duplicates,representationVariants,monetaryVariantOf }
 }
 
 export class CollectionBudgetExceeded extends Error {}

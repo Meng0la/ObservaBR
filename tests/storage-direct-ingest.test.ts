@@ -40,3 +40,21 @@ test('coletor só devolve a despesa para indexar após o arquivo confirmado',asy
  const fail=withR2First(async()=>{throw Error('segredo não deve aparecer')},fixture())
  await assert.rejects(fail(task),err=>err instanceof R2FirstUnavailable&&!err.message.includes('segredo'))
 })
+
+test('R2 privado preserva quatro variantes monetárias sem alterar o leitor legado',async()=>{
+ const base={ano:2026,mes:1,tipoDespesa:'Transporte',dataDocumento:'2026-01-01',codDocumento:9,valorGlosa:0}
+ const rows=[67,1844.62,-67,-1844.62].map(v=>({...base,valorLiquido:v,valorDocumento:v}))
+ const read=(dados:unknown[])=>async()=>({page:1,url:collectionUrl(task).href,raw:Buffer.from(JSON.stringify({dados,links:[]}))})
+ const archived=async(dados:unknown[])=>JSON.parse((await collectExpensePage(task.owner,task.year,1,read(dados),true,true)).bytes.toString()).records
+ await assert.rejects(collectExpensePage(task.owner,task.year,1,read(rows)),/ambíguas/)
+ const records=await archived([...rows,rows[0]])
+ assert.equal(records.length,4)
+ assert.equal(new Set(records.map((r:{id:string})=>r.id)).size,4)
+ assert.equal(new Set(records.map((r:{monetaryVariantOf:string})=>r.monetaryVariantOf)).size,2)
+ const mapIds=(records:{id:string;reportedNet:string}[])=>Object.fromEntries(records.map(r=>[r.reportedNet,r.id]))
+ assert.deepEqual(mapIds(await archived(rows.toReversed())),mapIds(records))
+ const unchanged=await collectExpensePage(task.owner,task.year,1,read([rows[0]]))
+ assert.deepEqual((await archived([rows[0]])),JSON.parse(unchanged.bytes.toString()).records)
+ await assert.rejects(archived([rows[0],{...rows[1],nomeFornecedor:'outro'}]),/ambíguas/)
+ await assert.rejects(archived([rows[0],{...rows[0],valorDocumento:68}]),/ambíguas/)
+})

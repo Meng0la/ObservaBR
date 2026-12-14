@@ -321,3 +321,16 @@ Recuperação usa secrets R2 Object Read only distintos, rejeita credenciais PG 
 - Histórico mensal #30 integrado e piloto ativo no Render Free: abril/junho verificados via R2 privado, mesmos valores e pendências no perfil de teste, health OK. O piloto anterior depende da autoridade do PostgreSQL para selecionar grupos.
 - Detalhe #31 integrado com flag desligada por padrão. Ensaios locais com uma despesa real de maio em PGlite: remoção direta bloqueada por vínculo; remoção controlada em cópia isolada manteve detalhe 200 com corpo idêntico via objeto de teste; listagem e gráfico não incluíram a linha. SQL restaurou linha, vínculo e as três respostas. Ativação e objeto real do detalhe dependem da verificação operacional, não inferir pela integração da branch.
 - Novo piloto de contingência: réplica privada de um perfil, listagem exata por datas/ordem decrescente, detalhe por ID e gráfico. O Supabase segue como fonte principal. A réplica congelada entra apenas em indisponibilidade e informa sua data; idade máxima de 24h. Sem merge de linhas excluídas, cobertura global, cron, deploy ou limpeza assumidos. Próximo checkpoint: revisar PR, validar exportação, cobertura, franquia e simular alternância/retorno por pontos de entrada em ambiente isolado. Runbook: [R2_OWNER_REPLICA.md](R2_OWNER_REPLICA.md).
+
+## 14/12/2026 — variantes monetárias no arquivo privado do R2 (proposta)
+A execução geral #38 ainda parou em source_page; a fonte oficial contém pares
+com a mesma identidade documental e montantes brutos/líquidos distintos.
+O leitor exclusivo do R2 preserva esses casos como evidência privada, sem
+inferir correção financeira. O leitor do Supabase e os demais pipelines
+continuam com a validação estrita. Reexecução local da página real: 100 linhas
+de origem e 100 projetadas, quatro variantes distintas. Typecheck, build e
+74 testes aprovados; 27 pulados pelos gates de ambiente. Nada escrito no R2,
+Supabase ou publicado no portal. CI, revisão e autorização operacional antes
+de integrar e validar a retomada na main. Sem migrações; rollback reverte o
+código sem editar o cursor ou apagar objetos já gravados. Consulte
+DATA_ENGINEERING_VALIDATION.md para os gates da listagem pública.
