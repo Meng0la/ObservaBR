@@ -113,7 +113,7 @@ if(import.meta.main){
    read:()=>traced('checkpoint_read',checkpoint.read),
    save:(body,etag)=>traced('checkpoint_save',()=>checkpoint.save(body,etag)),
    roster:year=>traced('roster',()=>roster(year)),
-   fetch:(owner,year,page)=>traced('source_page',()=>collectExpensePage(owner,year,page,readCollectionPage,true)),
+   fetch:(owner,year,page)=>traced('source_page',()=>collectExpensePage(owner,year,page,readCollectionPage,true,true)),
    write:file=>traced('archive_write_readback',()=>write(file))
   },new Date().getUTCFullYear(),deadline)
   console.log('OBSERVABR_R2_ONLY_SUMMARY='+JSON.stringify(result))

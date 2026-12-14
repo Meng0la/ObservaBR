@@ -232,3 +232,24 @@ jobs legados ativos. Habilitar a variável, executar uma vez na main e validar
 pausar ambas as coletas, pausar o workflow principal sem reativar as rotinas
 legadas. Para voltar à configuração anterior, remover a variável após conferir
 que nenhum job R2 está ativo. Os objetos arquivados são preservados.
+
+### 14/12/2026 — continuidade do R2 privado e leitura pública
+Somente o fluxo automático R2-only habilita variantes monetárias. Os demais
+coletores preservam o comportamento anterior. A exceção exige documento,
+valor bruto igual ao líquido em cada linha, valores distintos e igualdade
+canônica de todos os demais campos dentro do grupo. IDs das variantes são
+derivados da identidade anterior e dos centavos, independentes da ordem.
+O campo opcional `monetaryVariantOf` vincula a observação à identidade anterior;
+IDs e bytes de páginas não afetadas são preservados. Duplicatas exatas são
+deduplicadas; divergências de outros campos continuam bloqueando a página.
+
+Para a listagem, o navegador continua usando somente a API do ObservaBR.
+A API deve usar um catálogo privado, delimitado e verificado, com hashes de
+cada página, estado de cobertura e uma versão confirmada por recorte.
+Antes de publicar, conciliar as variantes e seus montantes com as chaves
+anteriores e versões de página já arquivadas. Cópias antigas da mesma despesa
+não podem ser somadas novamente; variantes não comprovam uma revisão
+financeira. Começar por um perfil e validar listagem, detalhe e retorno ao
+Supabase em indisponibilidade do R2, sem tratar ausência no arquivo parcial
+como ausência de despesa. Não ativar leitura direta do navegador, não
+expor credenciais, não reativar a escrita antiga e não excluir dados.
