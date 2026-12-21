@@ -1,0 +1,65 @@
+name: Piloto isolado de manifesto R2
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Simular ou gravar uma página, o manifesto e o checkpoint do piloto
+        required: true
+        type: choice
+        options: [dry-run, write]
+        default: dry-run
+      page_sha256:
+        description: SHA-256 da página minimizada revisado no dry-run (obrigatório para gravar)
+        type: string
+        required: false
+      private_and_free:
+        description: Bucket privado e franquia disponível para os três objetos e releituras
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: observabr-isolated-manifest-pilot
+  cancel-in-progress: false
+jobs:
+  pilot:
+    if: github.repository == 'Meng0la/ObservaBR' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.22.3
+          cache: npm
+      - run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+      - run: node --test tests/storage-ingest-manifest.test.ts tests/storage-manifest-pilot.test.ts
+      - name: Conferir a página sem acesso ao bucket
+        if: inputs.mode == 'dry-run'
+        env:
+          PILOT_MODE: dry-run
+        run: node scripts/storage/pilot-ingest-manifest.ts
+      - name: Validar os requisitos de escrita antes de carregar credenciais
+        if: inputs.mode == 'write'
+        env:
+          EXPECTED: ${{ inputs.page_sha256 }}
+          CONFIRMED: ${{ inputs.private_and_free }}
+        run: |
+          if [[ "$CONFIRMED" != true || ! "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::Confira o hash do dry-run e a disponibilidade do bucket privado."
+            exit 1
+          fi
+      - name: Gravar e reler apenas os três objetos isolados
+        if: inputs.mode == 'write' && inputs.private_and_free
+        env:
+          PILOT_MODE: write
+          PILOT_PAGE_SHA256: ${{ inputs.page_sha256 }}
+          PILOT_PRIVATE_AND_FREE: ${{ inputs.private_and_free }}
+          R2_ENDPOINT: ${{ vars.R2_ENDPOINT }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+          AWS_DEFAULT_REGION: ${{ vars.R2_REGION }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: node scripts/storage/pilot-ingest-manifest.ts

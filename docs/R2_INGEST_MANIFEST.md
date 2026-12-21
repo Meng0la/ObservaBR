@@ -2,7 +2,7 @@
 
 ## Estado em 21/12/2026
 
-Implementação local, desligada por padrão. O comando existente scripts/storage/collect-expenses-r2-only.ts só fornece a função de escrita de manifesto quando OBSERVABR_R2_MANIFEST_ENABLED tem o valor literal true. O workflow operacional collection.yml não foi alterado e não injeta a variável. A única mudança em Actions é a inclusão dos novos testes no workflow de verificação de PR storage-direct-ingest.yml. Nenhum disparo, alteração de agendamento ou autorização de uso em produção decorre desta branch.
+Implementação local, desligada por padrão. O comando existente scripts/storage/collect-expenses-r2-only.ts só fornece a função de escrita de manifesto quando OBSERVABR_R2_MANIFEST_ENABLED tem o valor literal true. O workflow operacional collection.yml não foi alterado e não injeta a variável. O workflow de verificação de PR storage-direct-ingest.yml inclui os testes novos. O piloto manual storage-manifest-pilot.yml é independente e não habilita a coleta geral.
 
 ## Problema e desenho
 
@@ -37,7 +37,7 @@ Uma rodada com progresso acrescenta normalmente um HEAD, um PUT condicional e um
 Testar com Node 24 e dependências do lockfile.
 
 ```text
-node --test tests/storage-direct-ingest.test.ts tests/storage-r2-only.test.ts tests/storage-ingest-manifest.test.ts
+node --test tests/storage-direct-ingest.test.ts tests/storage-r2-only.test.ts tests/storage-ingest-manifest.test.ts tests/storage-manifest-pilot.test.ts
 ```
 
 A fixture tests/fixtures/manifest-ports.mjs só é carregada no subprocesso do teste de CLI. Os testes substituem transportes externos e exercitam o coletor, a geração do manifesto, o comportamento padrão e as falhas. Não validam ACLs, latência nem credenciais reais.
@@ -45,3 +45,14 @@ A fixture tests/fixtures/manifest-ports.mjs só é carregada no subprocesso do t
 Para eventual piloto remoto, revisar antes a capacidade gratuita, credenciais restritas, acesso privado e autorização operacional. Após uma rodada isolada aprovada, verificar revisão, hash independente e bytes do manifesto, depois a página indicada e as projeções mensais correspondentes. O manifesto de ingestão não é o audit.json do piloto Parquet. Este último requer também os hashes das projeções mensais e revisão independente. Não fabricar metadados, converter pendências em valores publicados nem considerar o novo objeto uma promoção para a API.
 
 Não há migration ou deploy web necessário. A sequência futura é revisão, teste isolado autorizado e avaliação dos resultados antes de propor ativação operacional. Para reverter, retirar a opção do ambiente do processo e voltar ao código anterior, preservando os objetos e o checkpoint. O leitor v1 continua aceitando o checkpoint e mantém o total de bytes já contabilizado. Não alterar cron ou reprocessar histórico por conta desta reversão.
+
+## Piloto isolado em revisão
+
+O único acesso de escrita disponível fica no GitHub Actions. O mantenedor confirmou o bucket privado e folga para três objetos. A execução remota depende da revisão do PR e da presença do workflow na branch padrão. A abertura do Draft não executa a escrita. Não acionar a coleta geral para testar o piloto.
+
+1. Selecionar **Piloto isolado de manifesto R2** na main e manter **dry-run**. Não são disponibilizadas credenciais R2 nessa etapa. A consulta é fixa, uma única página de despesas da Câmara do ano 2026, com até duas tentativas e 512 KiB de resposta acumulada. Conferir pageSha256, contadores e bytes. O relatório não contém o objeto ou dados de fornecedor.
+2. Após revisar o resultado e conferir privacidade e franquia, iniciar uma execução manual distinta com **write**, o pageSha256 revisado em **page_sha256** e **private_and_free** marcado. A CLI valida repositório, evento, branch, tentativa e formato do hash. Nova resposta divergente bloqueia todas as escritas e exige outro dry-run. O digest vincula a página minimizada e seu hash da origem, sem depender das datas e UUID do manifesto. Não usar o digest do manifesto no lugar do hash da página.
+3. Conferir verifiedObjects igual a 3 e os digests de página, manifesto e checkpoint. O prefixo exclusivo é pilot/expense-ingest-v1 seguido do ID numérico da execução e uma barra. Aplicar esse prefixo também aos nomes relativos registrados no manifesto. A chave do checkpoint é checkpoint.json dentro do mesmo prefixo. O script não lê nem grava o cursor operacional, mesmo se a primeira página apontar para uma segunda. No máximo três HEAD, três PUT condicionais e três GET no caminho normal de escrita, sem exclusão. Não há upload de artefatos no GitHub.
+4. Em caso de falha, examinar a etapa indicada, sem imprimir credenciais. Uma escrita interrompida pode deixar objetos parciais. Preservar os objetos e não repetir a execução automaticamente. O workflow só aceita a primeira tentativa. Revisar o consumo antes de qualquer novo disparo. Para suspender, não acionar o workflow. Não há migration, ajuste de banco ou deploy web necessário.
+
+Em 21/12/2026 o primeiro teste de rede local esgotou o orçamento da fonte. O dry-run repetido com o proxy HTTPS do computador, mantendo a validação TLS, processou 100 linhas e 100 registros projetados, com 24.392 bytes simulados e zero objetos remotos. O tamanho pode variar conforme metadados de execução. A verificação ponta a ponta de gravação real permanece pendente.

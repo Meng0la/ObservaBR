@@ -24,6 +24,7 @@ type Ports={
  bootstrap?:(year:number)=>string[]|null
  fetch:(owner:string,year:number,page:number)=>Promise<Archive>
  write:(file:Archive)=>Promise<void>
+ singlePage?:true
  writeManifest?:(file:StoredObject)=>Promise<void>
 }
 
@@ -47,7 +48,7 @@ export async function runR2Only(p:Ports,year:number,deadline:number){
  let failure:Error|undefined
  let status='ok'
  try{
-  while(pages<pagesPerRun&&c.index<c.owners.length){
+  while(pages<(p.singlePage?1:pagesPerRun)&&c.index<c.owners.length){
    if(Date.now()>=deadline-(p.writeManifest?120_000:60_000)){status='time_guard';break}
    const file=await p.fetch(c.owners[c.index],c.year,c.page).catch(error=>{
     // Only a failed source read can defer a page; R2 write/readback still fails closed.

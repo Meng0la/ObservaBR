@@ -6,6 +6,9 @@ on:
       - 'scripts/storage/collect-expenses-r2-only.ts'
       - 'packages/scout/r2-first.ts'
       - 'scripts/storage/ingest-manifest.ts'
+      - 'scripts/storage/pilot-ingest-manifest.ts'
+      - '.github/workflows/storage-manifest-pilot.yml'
+      - 'tests/storage-manifest-pilot.test.ts'
       - 'tests/storage-ingest-manifest.test.ts'
       - 'tests/fixtures/manifest-ports.mjs'
       - 'tests/storage-r2-only.test.ts'
@@ -30,4 +33,4 @@ jobs:
           node-version: 24.22.3
           cache: npm
       - run: npm ci --omit=dev --no-audit --no-fund
-      - run: node --test tests/storage-direct-ingest.test.ts tests/storage-r2-only.test.ts tests/storage-ingest-manifest.test.ts
+      - run: node --test tests/storage-direct-ingest.test.ts tests/storage-r2-only.test.ts tests/storage-ingest-manifest.test.ts tests/storage-manifest-pilot.test.ts
