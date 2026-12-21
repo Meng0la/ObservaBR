@@ -1,5 +1,9 @@
 # Continuidade — ObservaBR
 
+## 21/12/2026 — Rechecagem de disponibilidade e rastreabilidade
+
+[Diagnóstico com horários e amostras](ACESSO_CIDADAO.md#rechecagem-operacional-em-produção-21122026). Na repetição, 503 com hibernate-pending-wake seguido de 200 em / e /api/health após 34 s. O 502 anterior não foi isolado. Render live em 09a5c7d, coleta GitHub em cf3ccff. Confirmados ID e hash em duas despesas públicas no Chrome. O piloto de 08/12 apresentou indicadores de paridade R2 no detalhe e no histórico. Réplica de contingência indisponível nos seis inícios observados, com causa ainda não discriminada. A página privada da rodada 66 não tem promoção comprovada ao índice ou ao catálogo. O contrato mensal exige campos ausentes no arquivo minimizado. Próximo checkpoint proposto é um diagnóstico separado da réplica e um ensaio de rastreabilidade com manifesto privado sob autorização. 21 testes locais direcionados passaram. Nenhuma alteração remota, coleta, publicação ou mudança de configuração.
+
 ## 21/12/2026 — Auditoria e Fase 1 de acesso cidadão, somente local
 
 Branch feat/acesso-cidadao baseada na main cf3ccff. [Diagnóstico, mapa de dependências, backlog, validação e rollback](ACESSO_CIDADAO.md). Início editorial com escopo Câmara e piloto TSE explícitos, seis perguntas e seis grupos de navegação, nova entrada #leis, busca por intenção, agrupamento por página, glossário contextual e ligações ao Entenda. Rotas prévias preservadas. Sem mudança em API, dependências, migrations, dados remotos ou agenda.
