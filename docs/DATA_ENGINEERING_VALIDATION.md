@@ -1,5 +1,15 @@
 # Engenharia de dados — validação em andamento
 
+## 21/12/2026 — Resiliência da coleta direta R2
+
+As execuções #59, #60, #62 e #64 registraram `source_page/ABORT_ERR` sem escrita no Supabase. A execução #65, ainda no código anterior, retomou a coleta: oito páginas, 637 linhas da fonte e 196 páginas cumulativas. Isso não confirma publicação nem representa despesas únicas.
+
+A coleta temporária R2 mantém até três tentativas por página, mas passa de 30/30/30 para 30/40/50 segundos, dentro do orçamento existente de 22 chamadas e 6 MiB. O orçamento da fonte termina um minuto antes do prazo interno. Se uma falha transitória de leitura persistir após pelo menos uma página gravada e relida, informa `source_deferred` com um aviso e salva só o progresso confirmado. Sem progresso, ou diante de falha de validação, de escrita/leitura de confirmação ou de checkpoint, a falha continua visível. Nenhuma página sem confirmação é pulada.
+
+Validação local: 78 testes passaram, 27 integrações condicionais ignoradas, zero falhas; typecheck, build e auditoria das dependências de produção passaram. Uma página oficial (HTTP 200, 100 linhas) foi processada em memória, sem escrita. A execução ponta a ponta do novo código com R2 real ainda depende da revisão e publicação.
+
+Sem migration, alteração de agenda, gravação no Supabase ou troca do acesso ao R2. Antes de publicar, revisar CI e obter autorização do mantenedor. Depois, conferir a primeira rodada automática e o checkpoint; o rollback é reverter o PR, sem apagar objetos ou editar o checkpoint.
+
 ## Piloto: coleta de despesas no R2 antes da indexação — 08/12/2026
 
 Amostra independente da API oficial: 100 despesas em uma página; o JSON minimizado foi enviado ao R2 privado e relido byte a byte, sem passar pelo banco. Não representa o acervo integral nem a rotina em produção.

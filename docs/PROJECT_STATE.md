@@ -1,5 +1,15 @@
 # Continuidade — ObservaBR
 
+## 21/12/2026 — Resiliência da coleta direta R2
+
+As execuções #59, #60, #62 e #64 registraram `source_page/ABORT_ERR` sem escrita no Supabase. A execução #65, ainda no código anterior, retomou a coleta: oito páginas, 637 linhas da fonte e 196 páginas cumulativas. Isso não confirma publicação nem representa despesas únicas.
+
+A coleta temporária R2 mantém até três tentativas por página, mas passa de 30/30/30 para 30/40/50 segundos, dentro do orçamento existente de 22 chamadas e 6 MiB. O orçamento da fonte termina um minuto antes do prazo interno. Se uma falha transitória de leitura persistir após pelo menos uma página gravada e relida, informa `source_deferred` com um aviso e salva só o progresso confirmado. Sem progresso, ou diante de falha de validação, de escrita/leitura de confirmação ou de checkpoint, a falha continua visível. Nenhuma página sem confirmação é pulada.
+
+Validação local: 78 testes passaram, 27 integrações condicionais ignoradas, zero falhas; typecheck, build e auditoria das dependências de produção passaram. Uma página oficial (HTTP 200, 100 linhas) foi processada em memória, sem escrita. A execução ponta a ponta do novo código com R2 real ainda depende da revisão e publicação.
+
+Sem migration, alteração de agenda, gravação no Supabase ou troca do acesso ao R2. Antes de publicar, revisar CI e obter autorização do mantenedor. Depois, conferir a primeira rodada automática e o checkpoint; o rollback é reverter o PR, sem apagar objetos ou editar o checkpoint.
+
 ## Timeout do painel de despesas — 09/12/2026
 
 O Render registrou cancelamentos PostgreSQL (`57014`) e o painel de 2026 respondeu 503 após o timeout de 5 s. Em diagnóstico somente leitura, a agregação levou 8,76 s e a varredura de registros dominou o tempo. A rota passa a ter timeout de 12 s, cache de até 32 recortes com frescor de 60 s e uma consulta por recorte simultâneo, mantendo o teto de duas consultas distintas. Em indisponibilidade transitória ou saturação, pode servir uma cópia do mesmo recorte com menos de 15 minutos, identificada na tela pela data do cálculo. Uma instância sem cópia válida ainda informa indisponibilidade.
