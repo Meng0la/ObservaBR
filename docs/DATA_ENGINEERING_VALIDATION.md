@@ -1,5 +1,10 @@
 # Engenharia de dados — validação em andamento
 
+## 21/12/2026 — Auditoria em leitura e validação local
+
+Conferidas as 12 versões de migrations remotas com os nomes locais. As 12 foram aplicadas apenas em PostgreSQL descartável de teste em loopback. npm test passou em 105 casos, dois contratos oficiais ao vivo ignorados, zero falhas. Processo encerrado. A execução anterior sem banco passou em 80 casos e ignorou 27. São execuções da mesma suíte.
+
+O log da coleta privada #66 em cf3ccff confirma avanço de 196 para 204 páginas, com 697 linhas recebidas nesta rodada. A [auditoria](ACESSO_CIDADAO.md) detalha #64 a #66, consumo informado e limites de evidência. Saúde pública inconclusiva, publicação de registros novos não demonstrada. Sem alteração operacional. Próximo passo sob autorização própria é rastrear amostra do catálogo privado na API e interface e ensaiar recuperação e reversão antes de qualquer mudança no armazenamento.
 ## 21/12/2026 — Piloto manual de uma página e três objetos privados
 
 Branch feat/manifesto-privado-r2. [Procedimento e reversão](R2_INGEST_MANIFEST.md#piloto-isolado-em-revisão). O piloto tem workflow manual próprio, sem agendamento. A simulação na Câmara com TLS e proxy do ambiente retornou 100 linhas, 100 registros projetados e 24.392 bytes simulados. A primeira tentativa sem o proxy não concluiu. Nenhuma gravação no R2. Somente uma execução manual na main após revisão pode usar os segredos, com confirmação do bucket e hash revisado. A escrita usa prefixo por execução, checkpoint isolado e no máximo três objetos. Não houve alteração de collection.yml, migration, deploy ou publicação no índice.
