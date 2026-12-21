@@ -227,8 +227,9 @@ export function parsePage(raw: Buffer, task: Task, page: number, url: string, ar
 }
 
 export class CollectionBudgetExceeded extends Error {}
-let budget:{deadline:number,maxRequests:number,maxBytes:number,requests:number,bytes:number}|undefined
-export function configureCollectionBudget(config?:{deadline:number,maxRequests:number,maxBytes:number}) {
+type BudgetConfig={deadline:number,maxRequests:number,maxBytes:number,attemptTimeoutMs?:readonly [number,number,number]}
+let budget:(BudgetConfig&{requests:number,bytes:number})|undefined
+export function configureCollectionBudget(config?:BudgetConfig) {
   budget=config?{...config,requests:0,bytes:0}:undefined
 }
 export function collectionUsage(){return {requests:budget?.requests??0,bytes:budget?.bytes??0}}
@@ -242,7 +243,7 @@ class RemoteFailure extends Error {
     this.retryAfter = retryAfter
   }
 }
-async function download(url: URL): Promise<Buffer> {
+async function download(url: URL, timeoutMs: number): Promise<Buffer> {
   if(budget&&(Date.now()>=budget.deadline||budget.requests>=budget.maxRequests))throw new CollectionBudgetExceeded('Orçamento da fonte atingido')
   if(budget)budget.requests++
   // Proxy use is an operator decision. The proxy resolves the fixed institutional
@@ -255,7 +256,7 @@ async function download(url: URL): Promise<Buffer> {
   }
   return new Promise((resolve, reject) => {
     const req = request(url, {
-      family: 4, agent, signal: AbortSignal.timeout(Math.max(1,Math.min(30000,budget?budget.deadline-Date.now():30000))),
+      family: 4, agent, signal: AbortSignal.timeout(Math.max(1,Math.min(timeoutMs,budget?budget.deadline-Date.now():timeoutMs))),
       headers: { Accept: 'application/json', 'User-Agent': 'ObservaBR/0.1 (dados publicos da Camara)' },
       lookup: proxy ? undefined : (host, _options, cb) => {
         lookup(host, { family: 4 }, (err, address) => {
@@ -302,7 +303,7 @@ async function readPage(url: URL) {
     if(budget&&slot>=budget.deadline)throw new CollectionBudgetExceeded('Orçamento de duração atingido')
     nextSlot = slot + 1500
     await delay(Math.max(0, slot - Date.now()))
-    try { return await download(url) } catch (error) {
+    try { return await download(url,budget?.attemptTimeoutMs?.[attempt]??30000) } catch (error) {
       if(error instanceof CollectionBudgetExceeded)throw error
       const remote = error instanceof RemoteFailure ? error : null
       if (remote?.retryAfter) nextSlot = Math.max(nextSlot, Date.now() + remote.retryAfter)

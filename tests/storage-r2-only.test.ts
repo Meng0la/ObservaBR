@@ -74,3 +74,49 @@ test('cadastro validado é usado só para iniciar um checkpoint ausente',async()
  assert.equal(bootstrap,1)
  assert.equal(fetchRoster,1)
 })
+
+function sourceTimeout(){
+ return Object.assign(Error('Leitura interrompida'),{code:'ABORT_ERR'})
+}
+
+test('timeout após arquivar uma página salva o progresso e marca a rodada parcial',async()=>{
+ const {ports,calls}=fixture()
+ const fetch=ports.fetch
+ ports.fetch=async(owner,year,page)=>{
+  if(page===2)throw Error('A leitura da fonte falhou',{cause:sourceTimeout()})
+  return fetch(owner,year,page)
+ }
+ const result=await runR2Only(ports,2026,now())
+ assert.deepEqual(result,{status:'source_deferred',pages:1,rows:1,year:2026,archivedBytes:2,archivedPages:1})
+ assert.deepEqual(calls,['123-2026-1','checkpoint'])
+ ports.fetch=fetch
+ calls.length=0
+ await runR2Only(ports,2026,now())
+ assert.equal(calls[0],'123-2026-2')
+})
+
+test('timeout sem progresso não vira sucesso e não cria checkpoint',async()=>{
+ const {ports,calls}=fixture()
+ ports.fetch=async()=>{throw sourceTimeout()}
+ await assert.rejects(runR2Only(ports,2026,now()),error=>error instanceof Error&&(error.cause as {code?:string})?.code==='ABORT_ERR')
+ assert.deepEqual(calls,[])
+})
+
+test('falha de validação da fonte não é confundida com indisponibilidade temporária',async()=>{
+ const {ports,calls}=fixture()
+ const fetch=ports.fetch
+ ports.fetch=async(owner,year,page)=>{
+  if(page===2)throw Error('Envelope da Câmara inválido')
+  return fetch(owner,year,page)
+ }
+ await assert.rejects(runR2Only(ports,2026,now()),error=>error instanceof Error&&error.cause instanceof Error&&error.cause.message==='Envelope da Câmara inválido')
+ assert.deepEqual(calls,['123-2026-1','checkpoint'])
+})
+
+test('timeout de escrita não é tratado como falha temporária da fonte',async()=>{
+ const {ports,calls}=fixture()
+ const write=ports.write
+ ports.write=async file=>{if(file.filename==='123-2026-2')throw sourceTimeout();await write(file)}
+ await assert.rejects(runR2Only(ports,2026,now()),error=>error instanceof Error&&(error.cause as {code?:string})?.code==='ABORT_ERR')
+ assert.deepEqual(calls,['123-2026-1','checkpoint'])
+})

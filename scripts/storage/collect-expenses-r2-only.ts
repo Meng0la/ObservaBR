@@ -39,12 +39,17 @@ export async function runR2Only(p:Ports,year:number,deadline:number){
   c=cursorSchema.parse({...c,year,owners,index:0,page:1})
  }
  let pages=0,rows=0
- let failure:unknown
+ let failure:Error|undefined
  let status='ok'
  try{
   while(pages<pagesPerRun&&c.index<c.owners.length){
    if(Date.now()>=deadline-60_000){status='time_guard';break}
-   const file=await p.fetch(c.owners[c.index],c.year,c.page)
+   const file=await p.fetch(c.owners[c.index],c.year,c.page).catch(error=>{
+    // Only a failed source read can defer a page; R2 write/readback still fails closed.
+    if(pages>0&&isTransientSourceFailure(error))return null
+    throw error
+   })
+   if(!file){status='source_deferred';break}
    if(c.bytes+file.bytes.length>maxBytes||c.pages>=maxPages){status='storage_guard';break}
    await p.write(file)
    c={...c,index:file.next?c.index:c.index+1,page:file.next?c.page+1:1,bytes:c.bytes+file.bytes.length,pages:c.pages+1}
@@ -52,10 +57,10 @@ export async function runR2Only(p:Ports,year:number,deadline:number){
   }
  }catch(error){
   if(error instanceof CollectionBudgetExceeded)status='request_guard'
-  else failure=error
+  else failure=Error('Coleta R2 interrompida; a última página sem confirmação não foi avançada',{cause:error})
  }
  if(pages>0)await p.save(cursorSchema.parse({...c,revision:randomUUID()}),checkpoint?.etag??null)
- if(failure)throw Error('Coleta R2 interrompida; a última página sem confirmação não foi avançada',{cause:failure})
+ if(failure)throw failure
  return {status,pages,rows,year:c.year,archivedBytes:c.bytes,archivedPages:c.pages}
 }
 
@@ -94,9 +99,14 @@ function safeFailure(error:unknown):string{
  return 'no_detail'
 }
 
+function isTransientSourceFailure(error:unknown){
+ return /^(?:source_timeout|ABORT_ERR|EAI_AGAIN|ETIMEDOUT|ECONNRESET|ECONNREFUSED|EHOSTUNREACH|Câmara HTTP (?:429|500|502|503|504))$/.test(safeFailure(error))
+}
+
 if(import.meta.main){
  const deadline=Date.now()+240_000
- configureCollectionBudget({deadline,maxRequests:22,maxBytes:6*1024*1024})
+ // Reserve the last minute for R2 readback/checkpoint. Keep the existing request and byte caps.
+ configureCollectionBudget({deadline:deadline-60_000,maxRequests:22,maxBytes:6*1024*1024,attemptTimeoutMs:[30_000,40_000,50_000]})
  let failedStage:Stage|undefined
  let failedReason:string|undefined
  const traced=async<T>(stage:Stage,read:()=>Promise<T>)=>{
@@ -117,6 +127,7 @@ if(import.meta.main){
    write:file=>traced('archive_write_readback',()=>write(file))
   },new Date().getUTCFullYear(),deadline)
   console.log('OBSERVABR_R2_ONLY_SUMMARY='+JSON.stringify(result))
+  if(result.status==='source_deferred')console.warn('::warning::Coleta parcial: '+(failedReason??'source_unavailable')+'; a próxima execução retoma a página não confirmada.')
   if(result.status==='storage_guard')process.exitCode=1
  }catch{
   console.error('R2_ONLY_FAILED stage='+ (failedStage??'state_validation')+' reason='+(failedReason??'no_detail')+'; nenhuma escrita no Supabase')
