@@ -1,5 +1,13 @@
 # Continuidade — ObservaBR
 
+## 21/12/2026 — Manifesto privado por revisão, implementação local
+
+Branch feat/manifesto-privado-r2 a partir de cf3ccff. [Contrato, riscos e reversão](R2_INGEST_MANIFEST.md). Opção OBSERVABR_R2_MANIFEST_ENABLED desligada por padrão e ausente do workflow operacional. Confirmação das páginas, manifesto privado imutável por revisão com releitura, depois checkpoint v1 condicional. Os bytes das páginas permanecem compatíveis. O limite de armazenamento inclui os bytes do manifesto quando ativado. O resumo distingue linhas da fonte de linhas projetadas e não indica publicação. Somente o teste de PR foi ampliado em Actions.
+
+Validação final em Node 24 com PostgreSQL isolado encerrado após o uso. npm test teve 111 aprovações, zero falhas e dois contratos oficiais ao vivo ignorados. Oito casos do manifesto incluem execução do comando com transportes simulados, falhas, concorrência por ETag e retomada após perda de confirmação. Typecheck passou após correção dos tipos de Buffer e da asserção do teste. Build passou com aviso de tamanho, sentinela ausente em 25 arquivos e npm audit sem vulnerabilidades conhecidas. Sem acesso ao R2 real, coleta, mudança de cron, migration ou deploy.
+
+Próximo checkpoint proposto é revisão e autorização de piloto isolado com verificação de privacidade, orçamento e hash independente. O novo manifesto não recupera a rodada 66, não gera as projeções mensais do índice e não substitui o pacote revisado do ensaio Parquet. Não habilitar o modo na operação geral a partir deste marco.
+
 ## 21/12/2026 — Resiliência da coleta direta R2
 
 As execuções #59, #60, #62 e #64 registraram `source_page/ABORT_ERR` sem escrita no Supabase. A execução #65, ainda no código anterior, retomou a coleta: oito páginas, 637 linhas da fonte e 196 páginas cumulativas. Isso não confirma publicação nem representa despesas únicas.

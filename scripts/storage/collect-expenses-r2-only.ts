@@ -1,3 +1,4 @@
+import {buildManifest,describePage,manifestLimit,type Receipt,type StoredObject} from './ingest-manifest.ts'
 import {randomUUID} from 'node:crypto'
 import initialRoster from './camara-expense-roster-2026.json' with {type:'json'}
 import {z} from 'zod'
@@ -23,6 +24,7 @@ type Ports={
  bootstrap?:(year:number)=>string[]|null
  fetch:(owner:string,year:number,page:number)=>Promise<Archive>
  write:(file:Archive)=>Promise<void>
+ writeManifest?:(file:StoredObject)=>Promise<void>
 }
 
 export async function runR2Only(p:Ports,year:number,deadline:number){
@@ -31,27 +33,32 @@ export async function runR2Only(p:Ports,year:number,deadline:number){
   version:1,revision:randomUUID(),year,owners:[],index:0,page:1,bytes:0,pages:0
  }
  if(initial.year>year)throw Error('Ano do checkpoint está no futuro')
- if(initial.bytes>=maxBytes||initial.pages>=maxPages)return {status:'storage_guard',pages:0,rows:0}
+ const reserve=p.writeManifest?manifestLimit:0
+ if(initial.bytes+reserve>=maxBytes||initial.pages>=maxPages)return {status:'storage_guard',pages:0,rows:0}
  let c=initial
  if(c.index===c.owners.length){
   const owners=(!checkpoint?p.bootstrap?.(year):null)??await p.roster(year)
   if(!owners.length)throw Error('Lista oficial de deputados vazia')
   c=cursorSchema.parse({...c,year,owners,index:0,page:1})
  }
+ const start=c
+ const entries:Receipt[]=[]
  let pages=0,rows=0
  let failure:Error|undefined
  let status='ok'
  try{
   while(pages<pagesPerRun&&c.index<c.owners.length){
-   if(Date.now()>=deadline-60_000){status='time_guard';break}
+   if(Date.now()>=deadline-(p.writeManifest?120_000:60_000)){status='time_guard';break}
    const file=await p.fetch(c.owners[c.index],c.year,c.page).catch(error=>{
     // Only a failed source read can defer a page; R2 write/readback still fails closed.
     if(pages>0&&isTransientSourceFailure(error))return null
     throw error
    })
    if(!file){status='source_deferred';break}
-   if(c.bytes+file.bytes.length>maxBytes||c.pages>=maxPages){status='storage_guard';break}
+   if(c.bytes+file.bytes.length+reserve>maxBytes||c.pages>=maxPages){status='storage_guard';break}
+   const receipt=p.writeManifest?describePage(file,c.owners[c.index],c.year,c.page):null
    await p.write(file)
+   if(receipt)entries.push({...receipt,readBackAt:new Date().toISOString()})
    c={...c,index:file.next?c.index:c.index+1,page:file.next?c.page+1:1,bytes:c.bytes+file.bytes.length,pages:c.pages+1}
    pages++;rows+=file.rows
   }
@@ -59,9 +66,21 @@ export async function runR2Only(p:Ports,year:number,deadline:number){
   if(error instanceof CollectionBudgetExceeded)status='request_guard'
   else failure=Error('Coleta R2 interrompida; a última página sem confirmação não foi avançada',{cause:error})
  }
- if(pages>0)await p.save(cursorSchema.parse({...c,revision:randomUUID()}),checkpoint?.etag??null)
+ let manifest:StoredObject|undefined
+ if(pages>0){
+  const revision=randomUUID()
+  if(p.writeManifest){
+   manifest=buildManifest(revision,checkpoint?initial.revision:null,start,c,entries,failure?'interrupted':status)
+   // The revision becomes authoritative only after the conditional checkpoint write.
+   await p.writeManifest(manifest)
+   c={...c,bytes:c.bytes+manifest.bytes.length}
+  }
+  await p.save(cursorSchema.parse({...c,revision}),checkpoint?.etag??null)
+ }
  if(failure)throw failure
- return {status,pages,rows,year:c.year,archivedBytes:c.bytes,archivedPages:c.pages}
+ return {status,pages,rows,year:c.year,archivedBytes:c.bytes,archivedPages:c.pages,
+  ...(manifest?{manifestSha256:manifest.sha256,manifestBytes:manifest.bytes.length,
+   sourceRows:entries.reduce((n,e)=>n+e.sourceRows,0)}:{})}
 }
 
 const rosterEnvelope=z.object({
@@ -86,7 +105,7 @@ async function roster(year:number){
  throw Error('Cadastro excedeu o limite de páginas; coleta não avançou')
 }
 
-type Stage='checkpoint_read'|'roster'|'source_page'|'archive_write_readback'|'checkpoint_save'
+type Stage='checkpoint_read'|'roster'|'source_page'|'archive_write_readback'|'manifest_write_readback'|'checkpoint_save'
 function safeFailure(error:unknown):string{
  for(let depth=0;depth<4&&error instanceof Error;depth++,error=error.cause){
   const code=(error as {code?:unknown}).code
@@ -105,8 +124,9 @@ function isTransientSourceFailure(error:unknown){
 
 if(import.meta.main){
  const deadline=Date.now()+240_000
- // Reserve the last minute for R2 readback/checkpoint. Keep the existing request and byte caps.
- configureCollectionBudget({deadline:deadline-60_000,maxRequests:22,maxBytes:6*1024*1024,attemptTimeoutMs:[30_000,40_000,50_000]})
+ const enableManifest=process.env.OBSERVABR_R2_MANIFEST_ENABLED==='true'
+ // Extra time for the manifest HEAD, conditional PUT and readback. No new source requests.
+ configureCollectionBudget({deadline:deadline-(enableManifest?120_000:60_000),maxRequests:22,maxBytes:6*1024*1024,attemptTimeoutMs:[30_000,40_000,50_000]})
  let failedStage:Stage|undefined
  let failedReason:string|undefined
  const traced=async<T>(stage:Stage,read:()=>Promise<T>)=>{
@@ -124,6 +144,7 @@ if(import.meta.main){
    save:(body,etag)=>traced('checkpoint_save',()=>checkpoint.save(body,etag)),
    roster:year=>traced('roster',()=>roster(year)),
    fetch:(owner,year,page)=>traced('source_page',()=>collectExpensePage(owner,year,page,readCollectionPage,true,true)),
+   writeManifest:enableManifest?file=>traced('manifest_write_readback',()=>write(file)):undefined,
    write:file=>traced('archive_write_readback',()=>write(file))
   },new Date().getUTCFullYear(),deadline)
   console.log('OBSERVABR_R2_ONLY_SUMMARY='+JSON.stringify(result))

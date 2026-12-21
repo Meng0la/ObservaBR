@@ -10,7 +10,7 @@ function fixture(){
  const ports:Ports={
   read:async()=>checkpoint,
   roster:async()=>['123','456','789'],
-  fetch:async(owner,year,page)=>({filename:owner+'-'+year+'-'+page,bytes:Buffer.from('ok'),sha256:'hash',rows:1,next:page<4}),
+  fetch:async(owner,year,page)=>({filename:owner+'-'+year+'-'+page,bytes:Buffer.from('ok'),sha256:'hash',sourceRows:1,rows:1,next:page<4}),
   write:async file=>{calls.push(file.filename)},
   save:async(body,etag)=>{assert.equal(etag,checkpoint?.etag??null);calls.push('checkpoint');checkpoint={body,etag:'updated'}}
  }

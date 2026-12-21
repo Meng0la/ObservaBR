@@ -49,7 +49,7 @@ function withR2<T>(env:NodeJS.ProcessEnv,key:string,op:(ctx:{aws:(command:string
  })()
 }
 
-export function r2PageWriter(env:NodeJS.ProcessEnv=process.env):Writer{
+export function r2PageWriter(env:NodeJS.ProcessEnv=process.env):(file:Pick<Artifact,'filename'|'bytes'|'sha256'>)=>Promise<void>{
  return async({filename,bytes,sha256})=>withR2(env,filename,async({aws,source,recovered})=>{
   try{await aws('head-object')}catch(error){
    if(!missing(error))throw new R2FirstUnavailable()
