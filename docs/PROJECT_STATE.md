@@ -1,5 +1,11 @@
 # Continuidade — ObservaBR
 
+## 22/12/2026 — Primeira entrega local da Fase 2
+
+O diretório do PR #48 está na main f506acc. A branch feat/perfil-atividade acrescenta a visão anual de despesas, votos e proposições sob demanda. [Plano de continuidade e critérios de aceite](ACESSO_CIDADAO.md#retomada-em-22122026). A seleção cobre 2023 a 2026 e mantém datas nos links do resumo para as listas. Não há inferência sobre situação do mandato, totais financeiros ou cobertura integral.
+
+Build, typecheck e nove testes de navegador e pesquisa passaram. A primeira execução detectou que trocar o tema repetia as consultas. A correção foi validada nos dois temas e em cinco larguras, com capturas de teste em .tools/perfil. Permanece o aviso do Vite sobre pacotes acima de 500 kB. A suíte completa de banco não foi executada. Sem mudanças de API, migrations, cron ou deploy. Para desfazer, reverter o commit da visão anual. Próxima entrega proposta é a rastreabilidade das despesas por competência.
+
 ## 22/12/2026 — Diretório de representantes
 
 Branch local feat/diretorio-representantes sobre bf7f045. A lista adapta as linhas ao celular, permite remover filtros individualmente e oferece acesso a despesas, votos e fonte. O retorno pelo perfil conserva filtros, ordenação e página no histórico da aba. A identificação de cadastro histórico acompanha o partido no diretório, na busca e no perfil. A URL pública dos perfis permanece igual.

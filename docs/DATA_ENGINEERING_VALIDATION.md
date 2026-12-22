@@ -1,5 +1,11 @@
 # Engenharia de dados — validação em andamento
 
+## 22/12/2026 — Contagens por ano no perfil
+
+Na API pública /api/records, owner=73579, from=2025-01-01 e to=2025-12-31, a leitura de 22/12 retornou total 0 para expense, 1 para ballot e 21 para proposal. Todos os itens retornados tinham o tipo, o identificador do representante e o ano consultados. Essa amostra não estabelece completude ou ausência de gastos. Nenhum registro novo foi coletado.
+
+A contagem vem de total, sem somar a página ou calcular valores. Despesas usam a data do documento, proposições usam a apresentação e votos usam a data indexada. A competência da despesa pode divergir. O histórico mensal sem filtro fica em link separado quando há datas. Testes cobrem resposta inválida, nova tentativa por categoria, cópia de contingência com data, ausência de registro e CSV com o mesmo recorte. A réplica foi simulada no teste. O perfil sem período não solicita contagens.
+
 ## 22/12/2026 — Diretório e exportação por página
 
 Consulta pública de leitura a /api/records?kind=politician&uf=DF&sort=name-desc retornou oito itens, todos do DF, com rosterMode current. O formato JSON retornou oito itens e o CSV respondeu HTTP 200 com 2.778 bytes. A amostra não atesta cobertura integral. No navegador local, dados de teste exercitaram o cadastro histórico de 2023, as URLs de exportação da página 2 e a preservação da ordenação ao remover filtros. Não houve coleta ou escrita no índice.
