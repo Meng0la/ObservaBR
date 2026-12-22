@@ -49,8 +49,15 @@ h1 {font:650 clamp(1.75rem,3vw,2.75rem)/1.13 var(--sans);letter-spacing:-.053em;
 h2 {font:650 clamp(1.2rem,1.8vw,1.5rem)/1.18 var(--sans);letter-spacing:-.038em}
 h3 {font-size:1.08rem;letter-spacing:-.018em}
 .eyebrow {font:550 var(--type-caption)/1.4 var(--mono);text-transform:uppercase;letter-spacing:.075em;color:var(--brand)}
-.home-hero {display:flex;flex-direction:column;align-items:center;text-align:center}
-.home-hero h1 {font:450 var(--type-display)/.97 var(--serif);letter-spacing:-.045em;margin:1rem 0;max-width:26ch;text-wrap:balance}
+.home-hero {display:grid;grid-template-columns:minmax(0,1.45fr) minmax(21rem,1fr);align-items:center;gap:5%}
+.home-copy,.state-search {min-width:0}
+.state-search svg {display:block;width:100%;color:var(--accent);margin-bottom:1rem}
+.state-search label {display:block;font:500 1.65rem/1.15 var(--serif);letter-spacing:-.025em;margin-bottom:.65rem}
+.state-search>div {display:flex;gap:.55rem}
+.state-search select {min-width:0;flex:1;width:100%;min-height:2.9rem;font-size:1rem}
+.state-search button {border-color:var(--accent);color:var(--accent);font-weight:700}
+.state-search button:hover {background:var(--accent-bg)}
+.home-hero h1 {font:450 clamp(2.5rem,4.5vw,4.4rem)/1 var(--serif);letter-spacing:-.045em;margin:1rem 0;max-width:24ch;text-wrap:balance}
 .home-hero p:not(.eyebrow) {font-size:var(--type-deck);line-height:1.55;max-width:65ch;text-wrap:balance;color:var(--muted)}
 .home-search>label {display:block;margin-bottom:.6rem;font-weight:650;font-size:var(--type-label)}
 .home-search>div {display:flex;min-width:0;align-items:stretch}
@@ -249,7 +256,8 @@ dialog[open] {animation:open-document var(--enter) var(--ease) both}
 /* Entrada editorial e explicações sob demanda */
 .home-search {width:min(100%,39rem);text-align:left;margin:var(--s6) 0 var(--s3)}
 .home-hero .scope:not(.eyebrow) {font-size:var(--type-label);max-width:77ch}
-.questions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--s7);margin-block:var(--s3)}
+.questions {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:var(--s7);margin-block:var(--s3)}
+.questions small {display:block;color:var(--muted);font-size:var(--type-label);font-weight:450;margin-top:.25rem}
 .questions a {display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:1rem 0;border-top:1px solid var(--line);text-decoration:none;font-weight:650;color:var(--ink)}
 .questions span {font-size:1.3rem;color:var(--accent)}
 .questions a:hover {text-decoration:underline;color:var(--accent)}
@@ -258,7 +266,17 @@ dialog[open] {animation:open-document var(--enter) var(--ease) both}
 .guide p {max-width:72ch;margin-block:.75rem}
 .result-groups section {min-width:0;margin-top:var(--s5)}
 @media(max-width:64rem){
+  .questions {grid-template-columns:repeat(2,minmax(0,1fr))}
   #nav {display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between}
+}
+@media(max-width:55rem){
+  .home-hero {grid-template-columns:1fr;gap:1.4rem}
+  .state-search {border-top:1px solid var(--line);padding-top:1.2rem}
+  .state-search svg {display:none}
+  .home-search {width:100%}
+}
+@media(max-width:23rem){
+  .state-search>div {flex-direction:column}
 }
 @media(max-width:48rem){
   .questions {column-gap:var(--s5)}

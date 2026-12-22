@@ -8,6 +8,11 @@ test('perguntas preservam escopo e não adivinham identidade',()=>{
     assert.deepEqual(interpret(text),['registros/politician',{uf:'SP'}])
   }
   assert.deepEqual(interpret('Partido pSDB'),['registros/politician',{party:'PSDB'}])
+  assert.deepEqual(interpret('Quem me representa no Para?'),['registros/politician',{uf:'PA'}])
+  assert.deepEqual(interpret('Deputadas do partido ABC em Minas Gerais'),['registros/politician',{party:'ABC',uf:'MG'}])
+  for(const q of ['Quem me representa em Santos?','Partido ABC em Santos']){
+    assert.deepEqual(interpret(q),['pesquisa',{q}])
+  }
   assert.deepEqual(interpret('João & Maria'),['pesquisa',{q:'João & Maria'}])
   assert.deepEqual(interpret('Deputado José'),['registros/politician',{q:'José'}])
   assert.deepEqual(interpret('"SP"'),['pesquisa',{q:'SP'}])

@@ -19,15 +19,16 @@ export function guide(key){
 
 export function paths(){
   const questions=[
-    ['Quem me representa?','registros/politician'],
-    ['Para onde vai o dinheiro público?','despesas'],
-    ['Como os parlamentares votam?','registros/vote'],
-    ['Quais projetos estão em discussão?','registros/proposal'],
-    ['Quem são os candidatos?','candidatos'],
-    ['Como funciona a política brasileira?','entenda']
+    ['Quem me representa?','registros/politician','Deputados por nome, partido ou estado'],
+    ['Para onde vai o dinheiro público?','despesas','Despesas da cota parlamentar'],
+    ['Como os parlamentares votam?','registros/vote','Votações e votos individuais'],
+    ['Quais projetos estão em discussão?','registros/proposal','Propostas e etapas de tramitação'],
+    ['Quem são os candidatos?','candidatos','Deputado federal no DF em 2022'],
+    ['Como funciona a política brasileira?','entenda','Cargos, eleições e criação de leis']
   ]
   return el('nav',{class:'questions','aria-label':'Explore por pergunta'},
-    ...questions.map(([title,path])=>el('a',{href:'#'+path},title,el('span',{'aria-hidden':'true'},'→'))))
+    ...questions.map(([title,path,hint])=>el('a',{href:'#'+path},
+      el('div',{},title,el('small',{},hint)),el('span',{'aria-hidden':'true'},'→'))))
 }
 
 export function legislation(){

@@ -1,5 +1,9 @@
 # Engenharia de dados — validação em andamento
 
+## 22/12/2026 — Filtros do início
+
+O teste de navegador com API interceptada confirmou que a escolha do DF envia kind=politician e uf=DF ao diretório e que a seleção vazia não dispara consultas. A busca por São Paulo preservou o filtro SP. Não houve alteração do índice, da cobertura ou da coleta. A consulta com API real permanece pendente.
+
 ## 21/12/2026 — Rechecagem de disponibilidade e rastreabilidade
 
 [Diagnóstico com horários e amostras](ACESSO_CIDADAO.md#rechecagem-operacional-em-produção-21122026). Na repetição, 503 com hibernate-pending-wake seguido de 200 em / e /api/health após 34 s. O 502 anterior não foi isolado. Render live em 09a5c7d, coleta GitHub em cf3ccff. Confirmados ID e hash em duas despesas públicas no Chrome. O piloto de 08/12 apresentou indicadores de paridade R2 no detalhe e no histórico. Réplica de contingência indisponível nos seis inícios observados, com causa ainda não discriminada. A página privada da rodada 66 não tem promoção comprovada ao índice ou ao catálogo. O contrato mensal exige campos ausentes no arquivo minimizado. Próximo checkpoint proposto é um diagnóstico separado da réplica e um ensaio de rastreabilidade com manifesto privado sob autorização. 21 testes locais direcionados passaram. Nenhuma alteração remota, coleta, publicação ou mudança de configuração.

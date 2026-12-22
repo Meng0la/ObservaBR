@@ -1,5 +1,11 @@
 # Continuidade — ObservaBR
 
+## 22/12/2026 — Consulta por estado na página inicial
+
+Na branch local feat/acesso-cidadao, o seletor das 27 UFs abre o diretório com o filtro na URL. A busca reconhece perguntas sobre representação e combina partido e UF. Seis atalhos explicam o recorte de cada destino. A ilustração vetorial do Congresso usa tokens do tema e fica oculta em telas estreitas. A entrada continua sem chamadas à API ou carregamento de mapa.
+
+Build e typecheck passaram, com o aviso de chunks acima de 500 kB. Nove testes passaram entre busca, acesso, navegação, marca e educação. As capturas de .tools/acesso cobrem 390, 768, 1024, 1440 e 1920 px nos dois temas. Sem overflow ou erros de console, contraste mínimo medido de 6,779:1. O teste de educação passou após apontar para a prévia Vite. A matriz phase02 com API e perfil reais ficou pendente. Próximo passo é validar o diretório contra o índice real antes de publicar. Sem alteração de backend, migrations ou cron nesta branch. Para reverter, desfazer o commit de interface.
+
 ## 21/12/2026 — Rechecagem de disponibilidade e rastreabilidade
 
 [Diagnóstico com horários e amostras](ACESSO_CIDADAO.md#rechecagem-operacional-em-produção-21122026). Na repetição, 503 com hibernate-pending-wake seguido de 200 em / e /api/health após 34 s. O 502 anterior não foi isolado. Render live em 09a5c7d, coleta GitHub em cf3ccff. Confirmados ID e hash em duas despesas públicas no Chrome. O piloto de 08/12 apresentou indicadores de paridade R2 no detalhe e no histórico. Réplica de contingência indisponível nos seis inícios observados, com causa ainda não discriminada. A página privada da rodada 66 não tem promoção comprovada ao índice ou ao catálogo. O contrato mensal exige campos ausentes no arquivo minimizado. Próximo checkpoint proposto é um diagnóstico separado da réplica e um ensaio de rastreabilidade com manifesto privado sob autorização. 21 testes locais direcionados passaram. Nenhuma alteração remota, coleta, publicação ou mudança de configuração.

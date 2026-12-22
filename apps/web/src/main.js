@@ -1,4 +1,5 @@
-import {interpret,prompts} from './search.js'
+import {interpret,prompts,states} from './search.js'
+import {congress} from './congress.js'
 import {guide,paths,legislation} from './guidance.js'
 import './fonts.css'
 import './tokens.css'
@@ -156,12 +157,22 @@ function dashboard(signal) {
     el('label',{for:'home-query'},'Pesquise por nome, estado, partido ou projeto'),
     el('div',{},el('input',{id:'home-query',name:'q',type:'search',list:'suggestions',placeholder:'Ex. Deputados de São Paulo',maxlength:120}),el('button',{type:'submit'},'Pesquisar')))
   bindSearch(find)
-  const hero=el('header',{class:'home-hero'},
+  const state=el('select',{id:'home-state',name:'uf',required:''},
+    el('option',{value:''},'Estado ou DF'),
+    ...Object.entries(states).sort((a,b)=>a[1].localeCompare(b[1],'pt-BR'))
+      .map(([uf,name])=>el('option',{value:uf},name+' · '+uf)))
+  const byState=el('form',{class:'state-search',onsubmit:event=>{
+    event.preventDefault()
+    navigate('registros/politician',{uf:state.value})
+  }},congress(),el('label',{for:'home-state'},'Deputados federais por estado'),
+    el('div',{},state,el('button',{type:'submit'},'Ver deputados')))
+  const copy=el('div',{class:'home-copy'},
     el('p',{class:'eyebrow'},'ObservaBR · Independente e apartidário'),
     el('h1',{},'Entenda quem governa o Brasil e acompanhe suas decisões.'),
-    el('p',{},'Descubra quem representa você, como o dinheiro público é utilizado e como as decisões políticas são tomadas.'),
+    el('p',{},'Veja quem representa você na Câmara, como os deputados votam e quais despesas declaram.'),
     find,el('p',{class:'scope'},'Cobertura parcial da Câmara dos Deputados e piloto eleitoral do TSE para deputado federal no DF em 2022. ',
       link('Fontes e limites','#fontes'),' · ',link('Quem somos','#quem-somos')))
+  const hero=el('header',{class:'home-hero'},copy,byState)
   const result=el('div',{id:'panorama-overview'})
   const load=button('Carregar indicadores e mapa',async()=>{
     load.disabled=true
