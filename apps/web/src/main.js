@@ -2,6 +2,7 @@ import {interpret,prompts,states} from './search.js'
 import {congress} from './congress.js'
 import {activeFilters,initials,representatives,directoryHeading,partyLabel} from './directory.js'
 import {overview,profileYear,profileTab} from './profile-overview.js'
+import {expensePeriod,expenseRows,receipt,periodLinks,expenseControls} from './expense-records.js'
 import {guide,paths,legislation} from './guidance.js'
 import './fonts.css'
 import './tokens.css'
@@ -60,7 +61,7 @@ theme.onclick=()=>{
   const next=document.documentElement.dataset.theme==='light'?'dark':'light'
   setTheme(next)
   try { localStorage.setItem('observabr-theme',next) } catch {}
-  if(main.querySelector('.profile-summary'))return
+  if(main.querySelector('.profile-summary,.expense-controls')&&!main.querySelector('canvas'))return
   render()
 }
 document.querySelector('#search-icon').append(icon('search'))
@@ -109,20 +110,20 @@ function recordsTable(rows) {
   if(!rows.length) return empty('Nenhum registro indexado para esta consulta. A cobertura pode estar parcial ou com coleta pendente.')
   const people=rows.every(r=>r.kind==='politician')
   const financial=rows.every(r=>r.kind==='expense')
+  if(financial)return expenseRows(rows,detail,competence)
   const body=el('tbody')
   rows.forEach(r=>{
     const href=r.kind==='politician'?'#politician/'+encodeURIComponent(r.id):'#registro/'+r.kind+'/'+encodeURIComponent(r.id)
     const name=el('div',{class:people?'person-cell':null})
     if(people&&r.data?.photo) name.append(portrait(r))
-    name.append(el('div',{},link(r.title,href),el('small',{},people?'Câmara dos Deputados · ID '+r.id:
-      financial&&r.data?.year?'Competência '+competence(r.data.year,r.data.month):singular[r.kind])))
+    name.append(el('div',{},link(r.title,href),el('small',{},people?'Câmara dos Deputados · ID '+r.id:singular[r.kind])))
     const row=el('tr',{},el('td',{},name))
     if(people) row.append(el('td',{},partyLabel(r.data)),el('td',{class:'mono'},r.data?.uf||'—'))
-    else row.append(el('td',{class:'mono numeric'},financial?(r.financial_status==='pending'?'Em conciliação':currency(r.amount)):brDate(r.date)))
+    else row.append(el('td',{class:'mono numeric'},brDate(r.date)))
     row.append(el('td',{},detail(r)))
     body.append(row)
   })
-  const labels=people?['Representante','Partido','UF','Fonte']:['Registro',financial?'Valor líquido':'Data do registro','Fonte']
+  const labels=people?['Representante','Partido','UF','Fonte']:['Registro','Data do registro','Fonte']
   return el('div',{class:'table-wrap',tabindex:0,'aria-label':'Tabela de registros, com rolagem quando necessária'},
     el('table',{},el('thead',{},el('tr',{},...labels.map(label=>el('th',{scope:'col'},label)))),body))
 }
@@ -207,7 +208,8 @@ function filters(kind,params,path,parties=[],termLabel='Termo') {
     party.value=params.get('party')||''
     form.append(el('label',{},'Partido',party))
   }
-  if(kind!=='politician')form.append(el('label',{},'De',el('input',{name:'from',type:'date',value:params.get('from')||''})),
+  if(kind==='expense')expensePeriod(form,params)
+  else if(kind!=='politician')form.append(el('label',{},'De',el('input',{name:'from',type:'date',value:params.get('from')||''})),
     el('label',{},'Até',el('input',{name:'to',type:'date',value:params.get('to')||''})))
   const options=kind==='politician'?[['name-asc','Nome A–Z'],['name-desc','Nome Z–A']]:[['date-desc','Mais recentes'],['date-asc','Mais antigos'],['name-asc','Título A–Z']]
   if(kind==='expense')options.push(['amount-desc','Maior valor'],['amount-asc','Menor valor'])
@@ -218,7 +220,7 @@ function filters(kind,params,path,parties=[],termLabel='Termo') {
     e.preventDefault()
     const values=Object.fromEntries(new FormData(form))
     if(params.has('voteId'))values.voteId=params.get('voteId')
-    if(kind==='expense')for(const key of expenseListKeys)if(params.has(key))values[key]=params.get(key)
+    if(kind==='expense')for(const key of ['category','owner'])if(params.has(key))values[key]=params.get(key)
     if(values.from&&values.to&&values.from>values.to){form.elements.to.setCustomValidity('Escolha uma data posterior ao início.');form.reportValidity();form.elements.to.setCustomValidity('');return}
     navigate(path,values)
   }
@@ -243,7 +245,7 @@ async function results(kind, owner, params, path, signal, renderRows=recordsTabl
   const query=new URLSearchParams()
   for(const key of ['q','uf','party','sort','from','to','page','voteId']) if(params.get(key)) query.set(key,params.get(key))
   if(kind) query.set('kind',kind)
-  if(kind==='expense'&&!owner)for(const key of expenseListKeys)if(params.get(key))query.set(key,params.get(key))
+  if(kind==='expense')for(const key of expenseListKeys)if(params.get(key))query.set(key,params.get(key))
   if(owner) query.set('owner',owner)
   if(kind==='ballot'&&owner)query.set('includeVoting','1')
   const base='/api/records?'
@@ -304,7 +306,12 @@ async function listings(path,kind,params,signal) {
     params.has('voteId')?'Votos individuais publicados para a votação '+params.get('voteId'):'Registros documentados · cobertura parcial.'
   const heading=intro(title,description)
   const form=filters(kind,params,path,summary?.parties||[])
-  main.replaceChildren(heading,form,box)
+  const controls=kind==='expense'?expenseControls(form,params):form
+  main.replaceChildren(heading,controls,box)
+  if(kind==='expense'){
+    const actions=periodLinks(path,params)
+    if(actions)controls.after(actions)
+  }
   if(kind==='politician'){
     main.classList.add('directory-page')
     heading.prepend(el('span',{class:'eyebrow'},'Câmara dos Deputados · Cobertura parcial'))
@@ -385,10 +392,15 @@ async function profile(path,id,tab,params,signal) {
     content.append(ballotGuide(),filters(tab,params,path,[],'Buscar no registro nominal'))
     content.append(await results(tab,id,params,path,signal,deputyBallots))
   } else {
-    content.append(filters(tab,params,path),await results(tab,id,params,path,signal))
-    if(tab==='expense'&&(params.get('from')||params.get('to'))){
-      content.prepend(el('p',{class:'coverage-note'},'Filtro por data do documento. A competência pode ser diferente. ',
-        link('Ver histórico mensal sem filtro de data','#'+base+'/expense')))
+    const form=filters(tab,params,path)
+    content.append(tab==='expense'?expenseControls(form,params):form)
+    const actions=tab==='expense'&&periodLinks(path,params)
+    if(actions)content.append(actions)
+    content.append(await results(tab,id,params,path,signal))
+    if(tab==='expense'&&(params.get('from')||params.get('to')||params.get('year')||params.get('category'))){
+      content.prepend(el('p',{class:'coverage-note'},params.get('from')||params.get('to')?'Filtro por data do documento. ':'Filtro por competência. ',
+        'Quando preenchidos, os dois períodos são aplicados juntos. ',
+        link('Limpar filtros e ver histórico mensal','#'+base+'/expense')))
     }else if(tab==='expense'){
       const chart=el('div')
       main.append(el('p',{class:'coverage-note'},'Histórico parcial: soma dos valores conciliados ou coerentes com a API. Divergências pendentes não entram na soma; não representa o total oficial do mandato.'),panel('Despesas líquidas por mês · histórico indexado',chart))
@@ -413,16 +425,24 @@ async function record(kind,id,signal) {
   if(signal.aborted)return
   const dl=el('dl',{class:'metadata'})
   for(const [key,value] of Object.entries(item.data||{})){
-    if(value!=null&&fieldNames[key]&&['number','string'].includes(typeof value)) dl.append(el('dt',{},fieldNames[key]),el('dd',{},String(value)))
+    if(value!=null&&fieldNames[key]&&['number','string'].includes(typeof value)){
+      const monetary=kind==='expense'&&['gross','withheld'].includes(key)
+      dl.append(el('dt',{},fieldNames[key]),el('dd',{},monetary?currency(value):String(value)))
+    }
   }
   if(kind==='expense'){
+    const pdf=receipt(item)
+    dl.prepend(el('dt',{},'Comprovante'),el('dd',{},pdf||'Sem PDF no índice. Consulte a fonte original.'))
     dl.append(el('dt',{},'Valor líquido publicado'),el('dd',{},item.financial_status==='pending'?'Em conciliação':currency(item.amount)))
     dl.append(el('dt',{},'Valor original da API'),el('dd',{},item.raw_amount==null?'Indisponível':currency(item.raw_amount)))
     dl.append(el('dt',{},'Conciliação'),el('dd',{},({verified:'Conferido no arquivo anual da CEAP',source_consistent:'Coerente com os componentes da API; não conciliado com o CSV',pending:'Divergência pendente'})[item.financial_status]||'Indisponível'))
     if(item.data?.ceap?.sourceUrl)dl.append(el('dt',{},'Arquivo de conciliação'),el('dd',{},item.data.ceap.sourceUrl))
   }else if(item.amount!=null)dl.append(el('dt',{},'Valor líquido'),el('dd',{},currency(item.amount)))
-  dl.append(el('dt',{},'Data'),el('dd',{},brDate(item.date)))
+  dl.append(el('dt',{},kind==='expense'?'Data do documento':'Data'),el('dd',{},brDate(item.date)))
   main.replaceChildren(intro(item.title,singular[kind]||'Registro',detail(item)),panel('Registro oficial',dl))
+  if(kind==='expense'&&isExpenseList(history.state?.expenseList)){
+    main.prepend(link('← Voltar às despesas',history.state.expenseList,'directory-return'))
+  }
   if(detailSnapshotAt)main.firstElementChild.after(replicaNotice(detailSnapshotAt))
   if(kind==='proposal'&&item.data.detailPending){
     const status=el('p',{class:'notice',role:'status'},'Referência institucional identificada. A ficha complementar ainda está pendente.')
@@ -599,14 +619,19 @@ async function render(){
 }
 // Keep the directory query on its own history entry and the profile's tabs.
 let directoryOrigin=history.state?.directory
+const isExpenseList=hash=>typeof hash==='string'&&/^#(?:registros\/expense|politician\/[^/?]+\/expense)(?:\?|$)/.test(hash)
 window.addEventListener('hashchange',event=>{
   const previous=new URL(event.oldURL).hash
   const current=new URL(event.newURL).hash
+  if(current.startsWith('#registro/expense/')&&isExpenseList(previous)){
+    history.replaceState({...history.state,expenseList:previous,directory:directoryOrigin},'')
+  }
   if(current.startsWith('#politician/')){
     if(/^#registros\/politician(?:\?|$)/.test(previous))directoryOrigin=previous
+    else if(previous.startsWith('#registro/expense/')&&isExpenseList(current))directoryOrigin=history.state?.directory||directoryOrigin
     else if(previous.split('/')[1]!==current.split('/')[1])directoryOrigin=history.state?.directory
     if(directoryOrigin)history.replaceState({...history.state,directory:directoryOrigin},'')
-  }else directoryOrigin=null
+  }else directoryOrigin=history.state?.directory
   render()
 })
 render()

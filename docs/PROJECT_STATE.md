@@ -1,5 +1,11 @@
 # Continuidade — ObservaBR
 
+## 22/12/2026 — Consulta de despesas e comprovantes
+
+O perfil anual foi integrado pelo PR #49 em 69274d0. Na branch local feat/consulta-despesas, as listas pública e individual separam competência e data do documento. Filtros simultâneos restringem a consulta aos registros que atendem aos dois períodos. A lista mantém paginação e exportações por página, identifica pendências e oferece link para PDF institucional quando reconhecido. O detalhe permite retornar à lista filtrada na mesma aba.
+
+Dez testes direcionados, typecheck e build passaram. Os testes intermediários motivaram a identificação explícita dos campos de competência e a correção da largura no teste do botão móvel. Capturas com dados de teste em .tools/despesas-recorte nas larguras 390, 768, 1024, 1440 e 1920 nos dois temas. O aviso do Vite de pacotes acima de 500 kB permanece. Sem suíte completa de banco ou verificação do conteúdo dos PDFs. Sem migrations, coleta, conciliação ou deploy. Reverter o commit da branch para desfazer a interface. Próximo item proposto é a ligação entre proposição, objeto votado e voto individual.
+
 ## 22/12/2026 — Primeira entrega local da Fase 2
 
 O diretório do PR #48 está na main f506acc. A branch feat/perfil-atividade acrescenta a visão anual de despesas, votos e proposições sob demanda. [Plano de continuidade e critérios de aceite](ACESSO_CIDADAO.md#retomada-em-22122026). A seleção cobre 2023 a 2026 e mantém datas nos links do resumo para as listas. Não há inferência sobre situação do mandato, totais financeiros ou cobertura integral.
