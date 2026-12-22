@@ -1,5 +1,6 @@
 import {interpret,prompts,states} from './search.js'
 import {congress} from './congress.js'
+import {activeFilters,initials,representatives,directoryHeading,partyLabel} from './directory.js'
 import {guide,paths,legislation} from './guidance.js'
 import './fonts.css'
 import './tokens.css'
@@ -34,7 +35,7 @@ function portrait(person,profile=false) {
   return el('img',{class:profile?'avatar profile-avatar':'avatar',src:person.data.photo,
     alt:profile?'Fotografia institucional de '+person.title:'',width:profile?72:36,height:profile?92:44,
     loading:'lazy',referrerpolicy:'no-referrer',onerror:event=>{
-      event.currentTarget.replaceWith(el('span',{class:'avatar','aria-label':'Fotografia indisponível',title:'Fotografia indisponível'},'—'))
+      event.currentTarget.replaceWith(initials(person))
     }})
 }
 const fieldNames = {uf:'UF',party:'Partido',category:'Categoria',supplier:'Fornecedor',vote:'Voto registrado',
@@ -114,7 +115,7 @@ function recordsTable(rows) {
     name.append(el('div',{},link(r.title,href),el('small',{},people?'Câmara dos Deputados · ID '+r.id:
       financial&&r.data?.year?'Competência '+competence(r.data.year,r.data.month):singular[r.kind])))
     const row=el('tr',{},el('td',{},name))
-    if(people) row.append(el('td',{},r.data?.party||'Indisponível'),el('td',{class:'mono'},r.data?.uf||'—'))
+    if(people) row.append(el('td',{},partyLabel(r.data)),el('td',{class:'mono'},r.data?.uf||'—'))
     else row.append(el('td',{class:'mono numeric'},financial?(r.financial_status==='pending'?'Em conciliação':currency(r.amount)):brDate(r.date)))
     row.append(el('td',{},detail(r)))
     body.append(row)
@@ -192,10 +193,11 @@ function dashboard(signal) {
 }
 
 function filters(kind,params,path,parties=[],termLabel='Termo') {
-  const form=el('form',{class:'filters'})
-  const select=el('select',{name:'uf'},el('option',{value:''},'Todas'),...ufs.map(uf=>el('option',{value:uf},uf)))
+  const people=kind==='politician'
+  const form=el('form',{class:people?'filters directory-filters':'filters'})
+  const select=el('select',{name:'uf'},el('option',{value:''},'Todas'),...ufs.map(uf=>el('option',{value:uf},people?uf+' · '+states[uf]:uf)))
   select.value=params.get('uf')||''
-  form.append(el('label',{},termLabel,el('input',{name:'q',type:'search',maxlength:120,value:params.get('q')||''})),el('label',{},'UF do representante',select))
+  form.append(el('label',{},people?'Nome do representante':termLabel,el('input',{name:'q',type:'search',maxlength:120,placeholder:people?'Digite um nome ou sobrenome':null,value:params.get('q')||''})),el('label',{},'UF do representante',select))
   if(kind==='politician'&&(parties.length||params.get('party'))) {
     const selected=params.get('party')
     if(selected&&!parties.includes(selected))parties=[selected,...parties]
@@ -258,7 +260,20 @@ async function results(kind, owner, params, path, signal, renderRows=recordsTabl
     const fields=new URLSearchParams(query);fields.set('format',format)
     return el('a',{href:base+fields,download:'observabr.'+format},format.toUpperCase())
   }
-  const box=el('div',{},sectionTitle(digits.format(result.total)+' registros',el('div',{class:'actions'},'Exportar página',exportLink('csv'),exportLink('json'))),kind?renderRows(result.items):groupResults(result.items),pager)
+  const exports=el('div',{class:'actions'},'Exportar página',exportLink('csv'),exportLink('json'))
+  const directory=path==='registros/politician'
+  const box=el('div',{})
+  if(directory){
+    box.className='directory-results'
+    box.append(el('div',{class:'section-title'},directoryHeading(result.total,page,result.items.length),exports),
+      representatives(result.items,portrait,detail))
+    if(page>1&&!result.items.length)box.append(pageLink(1,'Voltar à primeira página'))
+    if(pager.childElementCount){
+      pager.classList.add('directory-pager')
+      pager.prepend(el('span',{class:'stamp'},'Página '+page+(result.items.length?' de '+Math.ceil(result.total/25):'')))
+    }
+  }else box.append(sectionTitle(digits.format(result.total)+' registros',exports),kind?renderRows(result.items):groupResults(result.items))
+  box.append(pager)
   if(snapshotAt)box.prepend(replicaNotice(snapshotAt))
   const term=params.get('q')?.trim()
   if(!owner&&!result.items.length&&term?.length>=3&&term.length<=100&&/^[\p{L}\p{M} '\-]+$/u.test(term)&&(!kind||kind==='politician')){
@@ -283,8 +298,29 @@ async function listings(path,kind,params,signal) {
   const box=el('section',{class:'panel'},empty('Consultando o índice…'))
   const summary=kind==='politician'?await read('/api/summary',signal):null
   if(signal.aborted)return
-  main.replaceChildren(intro(title,params.has('voteId')?'Votos individuais publicados para a votação '+params.get('voteId'):kind==='politician'?'Deputados federais presentes no índice da Câmara dos Deputados.':'Registros documentados · cobertura parcial.'),filters(kind,params,path,summary?.parties||[]),box)
-  box.before(guide(kind))
+  const description=kind==='politician'?'Consulte deputados federais, confira a fonte ou veja as despesas e os votos de cada representante.':
+    params.has('voteId')?'Votos individuais publicados para a votação '+params.get('voteId'):'Registros documentados · cobertura parcial.'
+  const heading=intro(title,description)
+  const form=filters(kind,params,path,summary?.parties||[])
+  main.replaceChildren(heading,form,box)
+  if(kind==='politician'){
+    main.classList.add('directory-page')
+    heading.prepend(el('span',{class:'eyebrow'},'Câmara dos Deputados · Cobertura parcial'))
+    const selected=activeFilters(params)
+    if(selected){
+      form.id='directory-filters'
+      const toggle=button('Editar filtros',()=>{
+        const expanded=toggle.getAttribute('aria-expanded')==='true'
+        toggle.setAttribute('aria-expanded',String(!expanded))
+        toggle.textContent=expanded?'Editar filtros':'Recolher filtros'
+      },'filter-toggle')
+      toggle.setAttribute('aria-controls',form.id)
+      toggle.setAttribute('aria-expanded','false')
+      form.before(toggle)
+      box.before(selected)
+    }
+    box.after(guide(kind))
+  }else box.before(guide(kind))
   if(!kind)box.before(el('p',{class:'stamp'},'Use a busca do cabeçalho com “Deputados de São Paulo” ou “Partido” seguido da sigla. Para pesquisar um termo em todas as categorias do índice, use aspas duplas.'))
   if(['proposal','vote','ballot'].includes(kind))box.before(legislation())
   if(!kind&&params.get('q')){
@@ -318,16 +354,20 @@ async function profile(path,id,tab,params,signal) {
   const tabs={geral:'Visão geral',expense:'Despesas',ballot:'Votos nominais',proposal:'Proposições',fontes:'Fontes',vinculos:'Relacionamentos'}
   if(!Object.hasOwn(tabs,tab)) tab='geral'
   const content=el('section',{class:'panel'})
-  main.replaceChildren(intro(person.title,['Câmara dos Deputados',person.data?.party,person.data?.uf].filter(Boolean).join(' · '),detail(person)),
+  main.replaceChildren(intro(person.title,['Câmara dos Deputados',partyLabel(person.data),person.data?.uf].filter(Boolean).join(' · '),detail(person)),
     el('nav',{class:'tabs','aria-label':'Seções do perfil'},...Object.entries(tabs).map(([slug,label])=>el('a',{href:'#'+base+'/'+slug,'aria-current':tab===slug?'page':null},label))),content)
   if(profileSnapshotAt)content.before(replicaNotice(profileSnapshotAt))
   const heading=main.querySelector('.intro')
+  const back=history.state?.directory
+  if(typeof back==='string'&&/^#registros\/politician(?:\?|$)/.test(back)){
+    heading.before(link('← Voltar aos representantes',back,'directory-return'))
+  }
   heading.classList.add('profile-heading')
   if(person.data?.photo)heading.prepend(portrait(person,true))
   heading.append(el('span',{class:'stamp'},'Última verificação · '+brDate(person.verified_at)))
   if(tab==='geral'){
     content.append(sectionTitle('Dados institucionais'),el('dl',{class:'metadata'},
-      el('dt',{},'Identificador na Câmara'),el('dd',{},person.id),el('dt',{},'Partido'),el('dd',{},person.data?.party||'Indisponível'),
+      el('dt',{},'Identificador na Câmara'),el('dd',{},person.id),el('dt',{},'Partido'),el('dd',{},partyLabel(person.data)),
       el('dt',{},'UF'),el('dd',{},person.data?.uf||'Indisponível'),el('dt',{},'Legislatura'),el('dd',{},person.data?.legislature||'Indisponível'),
       el('dt',{},'Última verificação'),el('dd',{},brDate(person.verified_at))))
   } else if(tab==='fontes'){
@@ -550,7 +590,18 @@ async function render(){
     if(!signal.aborted)main.replaceChildren(intro('Consulta indisponível',error.message),button('Tentar novamente',render))
   } finally{if(!signal.aborted){main.setAttribute('aria-busy','false');animateContent();document.title=(main.querySelector('h1')?.textContent||'Panorama')+' · ObservaBR'}}
 }
-window.addEventListener('hashchange',render)
+// Keep the directory query on its own history entry and the profile's tabs.
+let directoryOrigin=history.state?.directory
+window.addEventListener('hashchange',event=>{
+  const previous=new URL(event.oldURL).hash
+  const current=new URL(event.newURL).hash
+  if(current.startsWith('#politician/')){
+    if(/^#registros\/politician(?:\?|$)/.test(previous))directoryOrigin=previous
+    else if(previous.split('/')[1]!==current.split('/')[1])directoryOrigin=history.state?.directory
+    if(directoryOrigin)history.replaceState({...history.state,directory:directoryOrigin},'')
+  }else directoryOrigin=null
+  render()
+})
 render()
 
 function animateContent() {

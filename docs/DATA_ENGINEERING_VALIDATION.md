@@ -1,5 +1,9 @@
 # Engenharia de dados — validação em andamento
 
+## 22/12/2026 — Diretório e exportação por página
+
+Consulta pública de leitura a /api/records?kind=politician&uf=DF&sort=name-desc retornou oito itens, todos do DF, com rosterMode current. O formato JSON retornou oito itens e o CSV respondeu HTTP 200 com 2.778 bytes. A amostra não atesta cobertura integral. No navegador local, dados de teste exercitaram o cadastro histórico de 2023, as URLs de exportação da página 2 e a preservação da ordenação ao remover filtros. Não houve coleta ou escrita no índice.
+
 ## 22/12/2026 — Diagnóstico local do piloto
 
 A [execução 51061125928](https://github.com/Meng0la/ObservaBR/actions/runs/51061125928) parou em `source_budget` após 65 segundos. A duração sozinha não permite determinar o motivo. Os dois passos de escrita foram ignorados. O novo diagnóstico foi validado localmente sem consultar Câmara ou R2. A CLI real foi executada em subprocessos com transporte simulado, cobrindo excesso de bytes, HTTP 429 com espera superior ao prazo restante, timeout, DNS e código desconhecido. Os testes exigem saída exata e ausência de mensagens privadas.
