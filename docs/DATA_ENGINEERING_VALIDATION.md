@@ -20,6 +20,20 @@ Validação final em Node 24 com PostgreSQL isolado encerrado após o uso. npm t
 
 Próximo checkpoint proposto é revisão e autorização de piloto isolado com verificação de privacidade, orçamento e hash independente. O novo manifesto não recupera a rodada 66, não gera as projeções mensais do índice e não substitui o pacote revisado do ensaio Parquet. Não habilitar o modo na operação geral a partir deste marco.
 
+## 22/12/2026 — Filtros do início
+
+O teste de navegador com API interceptada confirmou que a escolha do DF envia kind=politician e uf=DF ao diretório e que a seleção vazia não dispara consultas. A busca por São Paulo preservou o filtro SP. Não houve alteração do índice, da cobertura ou da coleta. A consulta com API real permanece pendente.
+
+## 21/12/2026 — Rechecagem de disponibilidade e rastreabilidade
+
+[Diagnóstico com horários e amostras](ACESSO_CIDADAO.md#rechecagem-operacional-em-produção-21122026). Na repetição, 503 com hibernate-pending-wake seguido de 200 em / e /api/health após 34 s. O 502 anterior não foi isolado. Render live em 09a5c7d, coleta GitHub em cf3ccff. Confirmados ID e hash em duas despesas públicas no Chrome. O piloto de 08/12 apresentou indicadores de paridade R2 no detalhe e no histórico. Réplica de contingência indisponível nos seis inícios observados, com causa ainda não discriminada. A página privada da rodada 66 não tem promoção comprovada ao índice ou ao catálogo. O contrato mensal exige campos ausentes no arquivo minimizado. Próximo checkpoint proposto é um diagnóstico separado da réplica e um ensaio de rastreabilidade com manifesto privado sob autorização. 21 testes locais direcionados passaram. Nenhuma alteração remota, coleta, publicação ou mudança de configuração.
+
+## 21/12/2026 — Auditoria em leitura e validação local
+
+Conferidas as 12 versões de migrations remotas com os nomes locais. As 12 foram aplicadas apenas em PostgreSQL descartável de teste em loopback. npm test passou em 105 casos, dois contratos oficiais ao vivo ignorados, zero falhas. Processo encerrado. A execução anterior sem banco passou em 80 casos e ignorou 27. São execuções da mesma suíte.
+
+O log da coleta privada #66 em cf3ccff confirma avanço de 196 para 204 páginas, com 697 linhas recebidas nesta rodada. A [auditoria](ACESSO_CIDADAO.md) detalha #64 a #66, consumo informado e limites de evidência. Saúde pública inconclusiva, publicação de registros novos não demonstrada. Sem alteração operacional. Próximo passo sob autorização própria é rastrear amostra do catálogo privado na API e interface e ensaiar recuperação e reversão antes de qualquer mudança no armazenamento.
+
 ## 21/12/2026 — Resiliência da coleta direta R2
 
 As execuções #59, #60, #62 e #64 registraram `source_page/ABORT_ERR` sem escrita no Supabase. A execução #65, ainda no código anterior, retomou a coleta: oito páginas, 637 linhas da fonte e 196 páginas cumulativas. Isso não confirma publicação nem representa despesas únicas.

@@ -20,6 +20,24 @@ Validação final em Node 24 com PostgreSQL isolado encerrado após o uso. npm t
 
 Próximo checkpoint proposto é revisão e autorização de piloto isolado com verificação de privacidade, orçamento e hash independente. O novo manifesto não recupera a rodada 66, não gera as projeções mensais do índice e não substitui o pacote revisado do ensaio Parquet. Não habilitar o modo na operação geral a partir deste marco.
 
+## 22/12/2026 — Consulta por estado na página inicial
+
+Na branch local feat/acesso-cidadao, o seletor das 27 UFs abre o diretório com o filtro na URL. A busca reconhece perguntas sobre representação e combina partido e UF. Seis atalhos explicam o recorte de cada destino. A ilustração vetorial do Congresso usa tokens do tema e fica oculta em telas estreitas. A entrada continua sem chamadas à API ou carregamento de mapa.
+
+Build e typecheck passaram, com o aviso de chunks acima de 500 kB. Nove testes passaram entre busca, acesso, navegação, marca e educação. As capturas de .tools/acesso cobrem 390, 768, 1024, 1440 e 1920 px nos dois temas. Sem overflow ou erros de console, contraste mínimo medido de 6,779:1. O teste de educação passou após apontar para a prévia Vite. A matriz phase02 com API e perfil reais ficou pendente. Próximo passo é validar o diretório contra o índice real antes de publicar. Sem alteração de backend, migrations ou cron nesta branch. Para reverter, desfazer o commit de interface.
+
+## 21/12/2026 — Rechecagem de disponibilidade e rastreabilidade
+
+[Diagnóstico com horários e amostras](ACESSO_CIDADAO.md#rechecagem-operacional-em-produção-21122026). Na repetição, 503 com hibernate-pending-wake seguido de 200 em / e /api/health após 34 s. O 502 anterior não foi isolado. Render live em 09a5c7d, coleta GitHub em cf3ccff. Confirmados ID e hash em duas despesas públicas no Chrome. O piloto de 08/12 apresentou indicadores de paridade R2 no detalhe e no histórico. Réplica de contingência indisponível nos seis inícios observados, com causa ainda não discriminada. A página privada da rodada 66 não tem promoção comprovada ao índice ou ao catálogo. O contrato mensal exige campos ausentes no arquivo minimizado. Próximo checkpoint proposto é um diagnóstico separado da réplica e um ensaio de rastreabilidade com manifesto privado sob autorização. 21 testes locais direcionados passaram. Nenhuma alteração remota, coleta, publicação ou mudança de configuração.
+
+## 21/12/2026 — Auditoria e Fase 1 de acesso cidadão, somente local
+
+Branch feat/acesso-cidadao baseada na main cf3ccff. [Diagnóstico, mapa de dependências, backlog, validação e rollback](ACESSO_CIDADAO.md). Início editorial com escopo Câmara e piloto TSE explícitos, seis perguntas e seis grupos de navegação, nova entrada #leis, busca por intenção, agrupamento por página, glossário contextual e ligações ao Entenda. Rotas prévias preservadas. Sem mudança em API, dependências, migrations, dados remotos ou agenda.
+
+Node 24, PostgreSQL isolado com 12 migrations. npm test com 105 aprovados e dois contratos externos ignorados. Typecheck, build, sentinela em 25 arquivos e npm audit sem vulnerabilidades conhecidas passaram. Avisos de chunks acima de 500 kB e depreciações de Fastify e pg permanecem. Três testes estáticos de educação e dois de pesquisa passaram no último recorte. Oito testes de navegador passaram no build final (quatro em browser, olho, acesso, educação e fila simulada). Corrigida regressão intermediária na busca global por Parlamentar. Matriz do início em cinco larguras de 390 a 1920, dois temas, sem overflow ou erros de console, contraste mínimo medido 6,779:1, zero API na abertura. Capturas em .tools/acesso. A matriz antiga completa de perfil com dados reais, live.test.mjs e o voto histórico 2520670-66 não foram homologados nesta etapa. Sem certificação WCAG ou validação com participantes.
+
+Checkpoint operacional #66 com 204 páginas privadas acumuladas. HTTP 502 no health e 503 na raiz durante a checagem externa. Priorizar diagnóstico da disponibilidade e confirmação da versão implantada antes de verificar publicação por amostra rastreável. Não confundir sucesso da coleta com disponibilidade do site. Revisão local antes de eventual PR Draft. Fases 2 a 5 apenas planejadas. Sem push, merge ou deploy.
+
 ## 21/12/2026 — Resiliência da coleta direta R2
 
 As execuções #59, #60, #62 e #64 registraram `source_page/ABORT_ERR` sem escrita no Supabase. A execução #65, ainda no código anterior, retomou a coleta: oito páginas, 637 linhas da fonte e 196 páginas cumulativas. Isso não confirma publicação nem representa despesas únicas.
