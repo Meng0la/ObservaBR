@@ -1,5 +1,9 @@
 # Continuidade — ObservaBR
 
+## 22/12/2026 — Intelligence 2.0, fase 0
+
+[Auditoria sobre 0e72d5f](INTELLIGENCE_ARCHITECTURE.md). Doze migrations aplicadas em banco PostgreSQL 17 descartável, 120 testes aprovados, dois ignorados. Render live na mesma revisão, última coleta agendada #69 com sucesso, sem confirmação de promoção. Próximo marco é a entrada por intenção e escolha explícita da identidade.
+
 ## 22/12/2026 — Consulta de despesas e comprovantes
 
 O perfil anual foi integrado pelo PR #49 em 69274d0. Na branch local feat/consulta-despesas, as listas pública e individual separam competência e data do documento. Filtros simultâneos restringem a consulta aos registros que atendem aos dois períodos. A lista mantém paginação e exportações por página, identifica pendências e oferece link para PDF institucional quando reconhecido. O detalhe permite retornar à lista filtrada na mesma aba.
