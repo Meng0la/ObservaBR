@@ -17,9 +17,14 @@ export function modeBar(){
   const links=el('div',{class:'actions'})
   function update(){
     select.value=active
+    document.documentElement.dataset.mode=active
     links.replaceChildren(...modes[active].map(([label,path])=>link(label,'#'+path)))
     if(active==='Desenvolvedor'&&location.hash.startsWith('#politician/')){
       links.append(link('API Explorer',location.hash.split('/').slice(0,2).join('/').split('?')[0]+'/fontes'))
+    }
+    if(active==='Investigador'&&location.hash.startsWith('#politician/')){
+      const base=location.hash.split('/').slice(0,2).join('/').split('?')[0]
+      links.append(link('Abrir acervo',base+'/acervo'))
     }
   }
   select.onchange=()=>{

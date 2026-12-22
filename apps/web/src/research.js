@@ -3,12 +3,13 @@ import {states} from './search.js'
 import {partyLabel} from './directory.js'
 import {workspace,save,download} from './notebook.js'
 
-const routes={expense:'Despesas',ballot:'Votos nominais',proposal:'Proposições',acervo:'Acervo',timeline:'Linha do tempo',grafo:'ObservaGraph',radar:'ObservaRadar'}
+const routes={resumo:'Resumo de despesas',expense:'Despesas',ballot:'Votos nominais',proposal:'Proposições',acervo:'Acervo',timeline:'Linha do tempo',grafo:'ObservaGraph',radar:'ObservaRadar'}
 const years=['2026','2025','2024','2023']
 const destination=(person,section,params)=>{
   const filters=new URLSearchParams()
   for(const key of ['from','to'])if(params.get(key))filters.set(key,params.get(key))
-  if(params.get('topic'))filters.set('q',params.get('topic'))
+  if(section==='resumo')return '#assistente?'+new URLSearchParams({id:person.id,year:params.get('from')?.slice(0,4)||''})
+  if(params.get('topic'))filters.set(section==='ballot'?'topic':'q',params.get('topic'))
   return '#politician/'+encodeURIComponent(person.id)+'/'+section+(filters.size?'?'+filters:'')
 }
 const header=(title,description)=>el('header',{class:'intro'},el('div',{},el('span',{class:'eyebrow'},'ObservaBR Intelligence'),el('h1',{},title),el('p',{},description)))
@@ -109,10 +110,15 @@ const lessons=[
   ['Como interpretar uma menção?','Uma menção pode se referir a um homônimo. Uma investigação apura fatos. Uma denúncia formal apresenta uma acusação. Uma condenação depende de decisão judicial e pode admitir recurso. Confira a data e o desfecho antes de citar.','Conhecer a metodologia','#metodologia']
 ]
 export async function toolsPage({main,page,params,signal}){
+  if(page==='assistente'||page==='contestacao'){
+    const {assist}=await import('./assistance.js')
+    if(!signal.aborted)await assist(main,page,params,signal)
+    return
+  }
   if(page==='workspace')return workspace(main,signal)
   if(page==='investigar')return investigate(main,params,signal)
   if(page==='comparar')return compare(main,params,signal)
-  if(page==='limites')return main.replaceChildren(header('O índice não permite concluir isso',params.get('q')||'Consulta fora da cobertura.'),
+  if(page==='fora-cobertura')return main.replaceChildren(header('O índice não permite concluir isso',params.get('q')||'Consulta fora da cobertura.'),
     el('p',{},'O acervo atual não comprova promessas, pagamentos a empresas, emendas orçamentárias, decisões administrativas ou efeitos individuais de uma lei.'),
     link('Ver fontes e limites','#fontes'),link('Ler as propostas','#registros/proposal'),link('Consultar despesas declaradas','#registros/expense'))
   if(page==='desenvolvedor')return main.replaceChildren(header('API e evidências','Leitura pública. Cada página contém até 25 registros. Use o Explorer na ficha para conferir supressões e revisões.'),

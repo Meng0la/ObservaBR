@@ -27,6 +27,7 @@ export function interpret(value) {
     return uf?[directory,{uf}]:['pesquisa',{q}]
   }
   const subject=q.replace(/[?!]+$/,'').trim()
+  if(fold(subject)==='quem me representa')return ['investigar',{}]
   const year=subject.match(/ (202[3-6])$/)?.[1]
   const phrase=year?subject.replace(/\s+(?:(?:em|de|no ano de) )?202[3-6]$/i,''):subject
   const dates=year?{from:year+'-01-01',to:year+'-12-31'}:{}
@@ -34,7 +35,7 @@ export function interpret(value) {
   const byState=/^quem sao (?:os |as )?deputad[oa]s (?:de|do|da|em) (.+)$/.exec(fold(phrase))
   if(byState&&stateCode(byState[1]))return [directory,{uf:stateCode(byState[1])}]
   const patterns=[
-    ['expense',/^quanto (.+?) (?:gastou|declarou em despesas)$/i],
+    ['resumo',/^quanto (.+?) (?:gastou|declarou em despesas)$/i],
     ['ballot',/^como (.+?) votou(?: (?:em|sobre|no|na) (.+))?$/i],
     ['proposal',/^quais projetos (?:de lei )?(.+?) apresentou$/i],
     ['acervo',/^quais documentos (?:públicos |publicos )?mencionam (.+)$/i],
@@ -48,7 +49,7 @@ export function interpret(value) {
   if(/^(?:quais )?projetos de lei(?: foram apresentados)?(?: sobre |$)/.test(fold(phrase))){
     return ['registros/proposal',{q:phrase.split(/ sobre /i)[1]||'',...dates}]
   }
-  if(/emendas parlamentares|promessas eleitorais|decisoes administrativas|empresas receberam|muda na minha vida/.test(fold(phrase)))return ['limites',{q}]
+  if(/emendas parlamentares|promessas eleitorais|decisoes administrativas|empresas receberam|muda na minha vida/.test(fold(phrase)))return ['fora-cobertura',{q}]
   if(year&&/^(?:votacoes|votos|projetos|proposicoes|despesas|gastos)\b/.test(fold(phrase))){
     const [path,filters]=interpret(phrase)
     return [path,{...filters,...dates}]

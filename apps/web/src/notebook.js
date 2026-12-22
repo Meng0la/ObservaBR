@@ -47,6 +47,7 @@ export function workspace(main,signal){
     filter.replaceChildren(el('option',{value:''},'Todas as coleções'),...names.map(name=>el('option',{},name)))
     if(names.includes(old))filter.value=old
     box.replaceChildren()
+    let checks=0
     for(const row of selected().sort((a,b)=>(b.date||b.added).localeCompare(a.date||a.added))){
       const group=el('input',{value:row.group,maxlength:60})
       const note=el('textarea',{rows:2,maxlength:2000})
@@ -63,7 +64,8 @@ export function workspace(main,signal){
         button('Remover',()=>{store(entries().filter(x=>x.path!==row.path));draw()},'text-button'))
       if(row.hash&&['politician','expense','proposal','vote','ballot'].includes(row.kind)){
         item.append(el('label',{},'Conferir ao abrir esta coleção',watch),changes)
-        if(row.days&&Date.now()-(row.checked||0)>=row.days*86400000){
+        if(row.days&&checks<5&&Date.now()-(row.checked||0)>=row.days*86400000){
+          checks++
           changes.textContent='Conferindo versão…'
           read('/api/records/'+row.kind+'/'+encodeURIComponent(row.id),signal).then(r=>{
             if(signal.aborted||!changes.isConnected)return
@@ -71,7 +73,7 @@ export function workspace(main,signal){
             replace(row,{checked:Date.now(),result})
             changes.textContent=result
           }).catch(()=>{changes.textContent='Não foi possível verificar a fonte.'})
-        }else if(row.days)changes.textContent=row.result||''
+        }else if(row.days)changes.textContent=row.result||'Conferência pendente. Limite de cinco por abertura.'
       }
       box.append(item)
     }

@@ -81,7 +81,9 @@ export async function archive({content,person,tab,params,signal}){
   let backup
   const result=await read('/api/records?'+query,signal,at=>{backup=brDate(at)})
   if(signal.aborted)return
-  const rows=result.items.filter(r=>String(r.owner)===String(person.id)&&kinds.includes(r.kind)&&r.id&&r.source_url&&r.sha256&&r.field)
+  const rows=result.items.filter(r=>String(r.owner)===String(person.id)&&kinds.includes(r.kind)&&r.id&&
+    /^https:\/\/(?:www|dadosabertos)\.camara\.leg\.br\//.test(r.source_url)&&/^[0-9a-f]{64}$/.test(r.sha256)&&
+    r.field&&r.collected_at&&r.verified_at&&r.collector_version)
   const page=result.page||Number(query.get('page')||1)
   state.textContent='Cobertura parcial · Página '+page+' · '+rows.length+' registros com referência nesta página de '+result.total+' no índice.'+
     (backup?' Cópia de contingência de '+backup+'.':'')
@@ -101,6 +103,7 @@ export async function archive({content,person,tab,params,signal}){
       el('small',{},'Publicação · '+brDate(row.published_at)+' · Coleta · '+brDate(row.collected_at)+' · Verificação · '+brDate(row.verified_at)),
       el('div',{class:'actions'},button('Ver evidência',()=>evidence(row),'text-button'),
         save(row.title,pathFor(row),row),row.data?.voteId?link('Ver votação','#registro/vote/'+encodeURIComponent(row.data.voteId)):null))
+    item.append(el('p',{class:'stamp dev-context'},'ID '+row.id+' · '+row.field+' · '+row.collector_version+' · SHA-256 '+row.sha256))
     if(tab==='timeline')item.classList.add('timeline-event')
     list.append(item)
   }
