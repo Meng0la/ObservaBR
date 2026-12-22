@@ -1,6 +1,7 @@
 import {interpret,prompts,states} from './search.js'
 import {congress} from './congress.js'
 import {activeFilters,initials,representatives,directoryHeading,partyLabel} from './directory.js'
+import {overview,profileYear,profileTab} from './profile-overview.js'
 import {guide,paths,legislation} from './guidance.js'
 import './fonts.css'
 import './tokens.css'
@@ -59,6 +60,7 @@ theme.onclick=()=>{
   const next=document.documentElement.dataset.theme==='light'?'dark':'light'
   setTheme(next)
   try { localStorage.setItem('observabr-theme',next) } catch {}
+  if(main.querySelector('.profile-summary'))return
   render()
 }
 document.querySelector('#search-icon').append(icon('search'))
@@ -351,11 +353,12 @@ async function profile(path,id,tab,params,signal) {
   const person=await read('/api/records/politician/'+encodeURIComponent(id),signal,at=>{profileSnapshotAt=at})
   if(signal.aborted)return
   const base='politician/'+encodeURIComponent(id)
+  const year=profileYear(params)
   const tabs={geral:'Visão geral',expense:'Despesas',ballot:'Votos nominais',proposal:'Proposições',fontes:'Fontes',vinculos:'Relacionamentos'}
   if(!Object.hasOwn(tabs,tab)) tab='geral'
   const content=el('section',{class:'panel'})
   main.replaceChildren(intro(person.title,['Câmara dos Deputados',partyLabel(person.data),person.data?.uf].filter(Boolean).join(' · '),detail(person)),
-    el('nav',{class:'tabs','aria-label':'Seções do perfil'},...Object.entries(tabs).map(([slug,label])=>el('a',{href:'#'+base+'/'+slug,'aria-current':tab===slug?'page':null},label))),content)
+    el('nav',{class:'tabs','aria-label':'Seções do perfil'},...Object.entries(tabs).map(([slug,label])=>el('a',{href:profileTab(base,slug,year),'aria-current':tab===slug?'page':null},label))),content)
   if(profileSnapshotAt)content.before(replicaNotice(profileSnapshotAt))
   const heading=main.querySelector('.intro')
   const back=history.state?.directory
@@ -363,13 +366,12 @@ async function profile(path,id,tab,params,signal) {
     heading.before(link('← Voltar aos representantes',back,'directory-return'))
   }
   heading.classList.add('profile-heading')
-  if(person.data?.photo)heading.prepend(portrait(person,true))
-  heading.append(el('span',{class:'stamp'},'Última verificação · '+brDate(person.verified_at)))
+  heading.querySelector('div').prepend(el('span',{class:'eyebrow'},'Perfil parlamentar'))
+  heading.prepend(person.data?.photo?portrait(person,true):initials(person))
+  heading.append(el('span',{class:'stamp'},'Verificação do cadastro · '+brDate(person.verified_at)))
   if(tab==='geral'){
-    content.append(sectionTitle('Dados institucionais'),el('dl',{class:'metadata'},
-      el('dt',{},'Identificador na Câmara'),el('dd',{},person.id),el('dt',{},'Partido'),el('dd',{},partyLabel(person.data)),
-      el('dt',{},'UF'),el('dd',{},person.data?.uf||'Indisponível'),el('dt',{},'Legislatura'),el('dd',{},person.data?.legislature||'Indisponível'),
-      el('dt',{},'Última verificação'),el('dd',{},brDate(person.verified_at))))
+    content.className='profile-summary'
+    content.append(overview(person,base,year,signal))
   } else if(tab==='fontes'){
     content.append(sectionTitle('Fonte institucional'),el('p',{},'Dados Abertos da Câmara dos Deputados · '+brDate(person.verified_at)),detail(person))
     const {createExplorer}=await import('./explorer.js')
@@ -384,7 +386,10 @@ async function profile(path,id,tab,params,signal) {
     content.append(await results(tab,id,params,path,signal,deputyBallots))
   } else {
     content.append(filters(tab,params,path),await results(tab,id,params,path,signal))
-    if(tab==='expense'){
+    if(tab==='expense'&&(params.get('from')||params.get('to'))){
+      content.prepend(el('p',{class:'coverage-note'},'Filtro por data do documento. A competência pode ser diferente. ',
+        link('Ver histórico mensal sem filtro de data','#'+base+'/expense')))
+    }else if(tab==='expense'){
       const chart=el('div')
       main.append(el('p',{class:'coverage-note'},'Histórico parcial: soma dos valores conciliados ou coerentes com a API. Divergências pendentes não entram na soma; não representa o total oficial do mandato.'),panel('Despesas líquidas por mês · histórico indexado',chart))
       try{
@@ -584,7 +589,9 @@ async function render(){
     } else main.replaceChildren(intro('Página não encontrada','Confira o endereço ou volte ao panorama.'),link('Ir ao panorama','#panorama'))
     if(!signal.aborted&&['registro','politician'].includes(page)){
       const topic=['expense','ballot','proposal'].includes(rawTab)?rawTab:'politician'
-      main.firstElementChild?.after(guide(page==='politician'?topic:rawId))
+      const facts=main.querySelector('.profile-facts')
+      if(facts)facts.append(guide('politician'))
+      else main.firstElementChild?.after(guide(page==='politician'?topic:rawId))
     }
   } catch(error){
     if(!signal.aborted)main.replaceChildren(intro('Consulta indisponível',error.message),button('Tentar novamente',render))

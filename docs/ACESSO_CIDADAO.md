@@ -28,6 +28,23 @@ Nove links concorrendo com busca na mesma linha exigem rolagem lateral e vocabul
 
 Arquivos previstos em apps/web/src incluem main.js, módulo de pesquisa e orientação, style.css e, conforme necessário, index.html, testes em apps/web/tests e tests, este relatório e continuidade. Sem contrato novo no servidor.
 
+## Retomada em 22/12/2026
+
+Os PRs #46 e #48 integraram a entrada cidadã e o diretório. O PR #47 integrou o diagnóstico de limites do piloto. A visão anual do perfil é a primeira entrega local da Fase 2. As demais linhas são planejamento revisável.
+
+| Ordem | Projeto | Próxima entrega e critério de aceite |
+|---|---|---|
+| 1 | Perfil parlamentar, local | Abrir um perfil, consultar o ano e seguir cada contagem até a lista. Conferir filtros, origem e exportação da página. O ano se refere à data indexada e não comprova mandato. |
+| 2 | Despesas e comprovantes | Separar competência e emissão no seletor. Seguir o mesmo recorte do painel até o registro, a fonte e o CSV. Testar mudanças de ano, estornos e pendências sem mudar sinais ou conciliar automaticamente. |
+| 3 | Votos e proposições | Identificar a matéria, a decisão efetivamente votada, a orientação e o voto individual com referências por campo. Diferenciar autoria e coautoria apenas quando documentadas. Verificar urgência e destaque separadamente do texto principal. |
+| 4 | Entenda o Brasil | Conectar os registros a explicações curtas sobre cota parlamentar, votação nominal e tramitação. Garantir retorno ao registro e navegação por teclado. |
+| 5 | Scout e R2 | Revisar a falha source_budget da execução 51061125928. Em nova simulação manual, exigir hash atual e contadores. Antes da escrita, confirmar autorização operacional e franquia. Rastrear separadamente a promoção ao catálogo, à API e à tela. |
+| 6 | Réplica e recuperação | Revisar o diagnóstico local 25218b5 e testar indisponibilidade, idade, integridade e recuperação. Verificar que o aviso público informa a data da cópia. Ensaiar restauração em ambiente isolado antes de considerar uma rotina externa. |
+| 7 | Parquet e custos | Retomar o piloto local 36b217d. Comparar IDs, versões, hashes e valores originais e publicados por partição, incluindo a divergência CEAP. Medir custo e tempo antes de propor mudança de leitura. |
+| 8 | Expansão documental e nacional | Priorizar fontes com IDs oficiais, licença e cobertura documentada. Exigir homologação independente de frequência, patrimônio, financiamento e vínculos. Manter os limites das Fases 4 e 5 e as restrições de privacidade. |
+
+As frentes operacionais permanecem separadas do fluxo de consulta pública. A primeira simulação de R2 não gravou objetos. A réplica e o piloto Parquet têm trabalho local em branches distintas. Não há mudança de agendamento ou autorização implícita de produção neste plano.
+
 ## Backlog revisável
 
 |Prioridade e fase|Impacto / esforço / risco|Entrega e dependência|
