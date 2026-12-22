@@ -1,5 +1,11 @@
 # Engenharia de dados — validação em andamento
 
+## 22/12/2026 — Competência, emissão e comprovantes
+
+Na amostra pública de /api/records?kind=expense&year=2026, 4 dos 25 registros apontavam a PDFs da Câmara e 21 à API. Havia 21 pendências financeiras e 4 registros verificados. Essas duas classificações são independentes. A interface aceita como PDF apenas URLs HTTPS de www.camara.leg.br em /cota-parlamentar/ com extensão PDF e sem credenciais, parâmetros ou fragmentos. Os quatro links foram reconhecidos sem abrir arquivos. A ausência de link reconhecido não prova falta de comprovante.
+
+No Chrome, o teste com dados simulados cruzou dezembro de 2025 como emissão com janeiro de 2026 como competência. A segunda página, o detalhe e o retorno, CSV e JSON preservaram o recorte. O teste também verificou o valor negativo sem inversão, a supressão do valor pendente na lista, a exclusão de um endereço de outro domínio e a remoção isolada da data. Nenhuma alteração da API ou da política de conciliação.
+
 ## 22/12/2026 — Contagens por ano no perfil
 
 Na API pública /api/records, owner=73579, from=2025-01-01 e to=2025-12-31, a leitura de 22/12 retornou total 0 para expense, 1 para ballot e 21 para proposal. Todos os itens retornados tinham o tipo, o identificador do representante e o ano consultados. Essa amostra não estabelece completude ou ausência de gastos. Nenhum registro novo foi coletado.

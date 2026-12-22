@@ -1,0 +1,48 @@
+.filters.expense-filters {display:grid;grid-template-columns:minmax(10rem,1fr) 9rem 9rem auto;align-items:end;gap:1rem}
+.filters.expense-filters label:first-child {max-width:none}
+.expense-filters fieldset {grid-row:2;grid-column:span 2;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;margin:0;border:0;padding:0}
+.expense-filters legend {font-size:var(--type-label);font-weight:700;padding:0 0 .4rem}
+.expense-filters fieldset+fieldset {border-left:1px solid var(--line);padding-left:1rem}
+.expense-filters input {min-width:0}
+.expense-period-links {display:flex;flex-wrap:wrap;gap:.55rem 1.2rem;font-size:var(--type-label);margin:.7rem 0}
+.expense-records {padding:0;margin:0 0 1.2rem;list-style:none;border-bottom:1px solid var(--line)}
+.expense-records li {display:grid;grid-template-columns:minmax(0,1fr) 15rem 12rem 11rem;align-items:center;gap:1.2rem;padding:1.1rem 0;border-top:1px solid var(--line)}
+.expense-name {overflow-wrap:anywhere;display:grid;justify-items:start;gap:.25rem}
+.expense-toggle,.expense-controls>.stamp {display:none}
+.coverage-note+.expense-controls {margin-top:1rem}
+.expense-controls+.expense-period-links {margin-bottom:1.2rem}
+.expense-name>a:first-child {font-weight:700;color:var(--ink);text-decoration:none}
+.expense-name>a:first-child:hover {color:var(--accent);text-decoration:underline}
+.expense-name small {margin:.3rem 0}
+.expense-owner,.expense-sources {font-size:var(--type-label)}
+.expense-dates {display:grid;gap:.35rem;color:var(--muted);font-size:var(--type-caption)}
+.expense-dates span {display:flex;justify-content:space-between;gap:.5rem}
+.expense-dates b {font:500 var(--type-caption) var(--mono);color:var(--ink)}
+.expense-value {text-align:right}
+.expense-value strong {font:500 1.05rem var(--mono);overflow-wrap:anywhere}
+.expense-sources {display:flex;flex-direction:column;align-items:flex-end;gap:.35rem}
+.expense-sources a {display:inline-flex;align-items:center;gap:.3rem}
+@media(max-width:64rem){
+  .expense-records li {grid-template-columns:minmax(0,1fr) minmax(13rem,.7fr);gap:.8rem}
+  .expense-value {text-align:left}
+  .expense-sources {flex-direction:row;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:.4rem 1rem}
+  .expense-sources :is(a,button) {min-height:2.75rem}
+}
+@media(max-width:48rem){
+  .expense-controls>.stamp {display:block;margin-bottom:.7rem;overflow-wrap:anywhere}
+  .expense-toggle {display:block;min-height:2.75rem;color:var(--accent);border-color:var(--accent)}
+  .expense-toggle[aria-expanded=false]+.expense-filters {display:none}
+  .expense-toggle[aria-expanded=true] {margin-bottom:.7rem}
+  .filters.expense-filters {grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}
+  .expense-filters fieldset {grid-row:auto;grid-column:1/-1}
+  .expense-filters fieldset+fieldset {border:0;padding:0}
+  .filters.expense-filters :is(input,select,button) {min-height:2.75rem;font-size:1rem}
+}
+@media(max-width:36rem){
+  .expense-records li {grid-template-columns:minmax(0,1fr);gap:.75rem}
+  .expense-dates {grid-row:3}
+  .expense-value {display:flex;align-items:center;flex-wrap:wrap;gap:.3rem .75rem}
+  .expense-sources {justify-content:space-between}
+  .expense-sources :is(a,button) {font-size:var(--type-caption)}
+  .filters.expense-filters input[type=date] {font-size:.88rem;padding-inline:.3rem}
+}
