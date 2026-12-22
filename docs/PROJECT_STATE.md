@@ -1,5 +1,19 @@
 # Continuidade — ObservaBR
 
+## 21/12/2026 — Piloto manual de uma página e três objetos privados
+
+Branch feat/manifesto-privado-r2. [Procedimento e reversão](R2_INGEST_MANIFEST.md#piloto-isolado-em-revisão). O piloto tem workflow manual próprio, sem agendamento. A simulação na Câmara com TLS e proxy do ambiente retornou 100 linhas, 100 registros projetados e 24.392 bytes simulados. A primeira tentativa sem o proxy não concluiu. Nenhuma gravação no R2. Somente uma execução manual na main após revisão pode usar os segredos, com confirmação do bucket e hash revisado. A escrita usa prefixo por execução, checkpoint isolado e no máximo três objetos. Não houve alteração de collection.yml, migration, deploy ou publicação no índice.
+
+Validação local com Node 24 e PostgreSQL de teste encerrado. 116 testes passaram, dois contratos externos ignorados, 27 testes direcionados aprovados. Typecheck, build, auditoria npm e sentinela de segredos em 25 arquivos passaram. O alerta de tamanho do Vite permanece. Próximo checkpoint é revisão pelo mantenedor e piloto no GitHub Actions após disponibilização do workflow na branch padrão. Não disparar a coleta geral nem realizar merge automático.
+
+## 21/12/2026 — Manifesto privado por revisão, implementação local
+
+Branch feat/manifesto-privado-r2 a partir de cf3ccff. [Contrato, riscos e reversão](R2_INGEST_MANIFEST.md). Opção OBSERVABR_R2_MANIFEST_ENABLED desligada por padrão e ausente do workflow operacional. Confirmação das páginas, manifesto privado imutável por revisão com releitura, depois checkpoint v1 condicional. Os bytes das páginas permanecem compatíveis. O limite de armazenamento inclui os bytes do manifesto quando ativado. O resumo distingue linhas da fonte de linhas projetadas e não indica publicação. Somente o teste de PR foi ampliado em Actions.
+
+Validação final em Node 24 com PostgreSQL isolado encerrado após o uso. npm test teve 111 aprovações, zero falhas e dois contratos oficiais ao vivo ignorados. Oito casos do manifesto incluem execução do comando com transportes simulados, falhas, concorrência por ETag e retomada após perda de confirmação. Typecheck passou após correção dos tipos de Buffer e da asserção do teste. Build passou com aviso de tamanho, sentinela ausente em 25 arquivos e npm audit sem vulnerabilidades conhecidas. Sem acesso ao R2 real, coleta, mudança de cron, migration ou deploy.
+
+Próximo checkpoint proposto é revisão e autorização de piloto isolado com verificação de privacidade, orçamento e hash independente. O novo manifesto não recupera a rodada 66, não gera as projeções mensais do índice e não substitui o pacote revisado do ensaio Parquet. Não habilitar o modo na operação geral a partir deste marco.
+
 ## 22/12/2026 — Consulta por estado na página inicial
 
 Na branch local feat/acesso-cidadao, o seletor das 27 UFs abre o diretório com o filtro na URL. A busca reconhece perguntas sobre representação e combina partido e UF. Seis atalhos explicam o recorte de cada destino. A ilustração vetorial do Congresso usa tokens do tema e fica oculta em telas estreitas. A entrada continua sem chamadas à API ou carregamento de mapa.
@@ -17,19 +31,6 @@ Branch feat/acesso-cidadao baseada na main cf3ccff. [Diagnóstico, mapa de depen
 Node 24, PostgreSQL isolado com 12 migrations. npm test com 105 aprovados e dois contratos externos ignorados. Typecheck, build, sentinela em 25 arquivos e npm audit sem vulnerabilidades conhecidas passaram. Avisos de chunks acima de 500 kB e depreciações de Fastify e pg permanecem. Três testes estáticos de educação e dois de pesquisa passaram no último recorte. Oito testes de navegador passaram no build final (quatro em browser, olho, acesso, educação e fila simulada). Corrigida regressão intermediária na busca global por Parlamentar. Matriz do início em cinco larguras de 390 a 1920, dois temas, sem overflow ou erros de console, contraste mínimo medido 6,779:1, zero API na abertura. Capturas em .tools/acesso. A matriz antiga completa de perfil com dados reais, live.test.mjs e o voto histórico 2520670-66 não foram homologados nesta etapa. Sem certificação WCAG ou validação com participantes.
 
 Checkpoint operacional #66 com 204 páginas privadas acumuladas. HTTP 502 no health e 503 na raiz durante a checagem externa. Priorizar diagnóstico da disponibilidade e confirmação da versão implantada antes de verificar publicação por amostra rastreável. Não confundir sucesso da coleta com disponibilidade do site. Revisão local antes de eventual PR Draft. Fases 2 a 5 apenas planejadas. Sem push, merge ou deploy.
-## 21/12/2026 — Piloto manual de uma página e três objetos privados
-
-Branch feat/manifesto-privado-r2. [Procedimento e reversão](R2_INGEST_MANIFEST.md#piloto-isolado-em-revisão). O piloto tem workflow manual próprio, sem agendamento. A simulação na Câmara com TLS e proxy do ambiente retornou 100 linhas, 100 registros projetados e 24.392 bytes simulados. A primeira tentativa sem o proxy não concluiu. Nenhuma gravação no R2. Somente uma execução manual na main após revisão pode usar os segredos, com confirmação do bucket e hash revisado. A escrita usa prefixo por execução, checkpoint isolado e no máximo três objetos. Não houve alteração de collection.yml, migration, deploy ou publicação no índice.
-
-Validação local com Node 24 e PostgreSQL de teste encerrado. 116 testes passaram, dois contratos externos ignorados, 27 testes direcionados aprovados. Typecheck, build, auditoria npm e sentinela de segredos em 25 arquivos passaram. O alerta de tamanho do Vite permanece. Próximo checkpoint é revisão pelo mantenedor e piloto no GitHub Actions após disponibilização do workflow na branch padrão. Não disparar a coleta geral nem realizar merge automático.
-
-## 21/12/2026 — Manifesto privado por revisão, implementação local
-
-Branch feat/manifesto-privado-r2 a partir de cf3ccff. [Contrato, riscos e reversão](R2_INGEST_MANIFEST.md). Opção OBSERVABR_R2_MANIFEST_ENABLED desligada por padrão e ausente do workflow operacional. Confirmação das páginas, manifesto privado imutável por revisão com releitura, depois checkpoint v1 condicional. Os bytes das páginas permanecem compatíveis. O limite de armazenamento inclui os bytes do manifesto quando ativado. O resumo distingue linhas da fonte de linhas projetadas e não indica publicação. Somente o teste de PR foi ampliado em Actions.
-
-Validação final em Node 24 com PostgreSQL isolado encerrado após o uso. npm test teve 111 aprovações, zero falhas e dois contratos oficiais ao vivo ignorados. Oito casos do manifesto incluem execução do comando com transportes simulados, falhas, concorrência por ETag e retomada após perda de confirmação. Typecheck passou após correção dos tipos de Buffer e da asserção do teste. Build passou com aviso de tamanho, sentinela ausente em 25 arquivos e npm audit sem vulnerabilidades conhecidas. Sem acesso ao R2 real, coleta, mudança de cron, migration ou deploy.
-
-Próximo checkpoint proposto é revisão e autorização de piloto isolado com verificação de privacidade, orçamento e hash independente. O novo manifesto não recupera a rodada 66, não gera as projeções mensais do índice e não substitui o pacote revisado do ensaio Parquet. Não habilitar o modo na operação geral a partir deste marco.
 
 ## 21/12/2026 — Resiliência da coleta direta R2
 
