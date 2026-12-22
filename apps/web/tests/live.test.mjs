@@ -19,7 +19,7 @@ test('navegação sobre índice real, histórico financeiro e voto nominal', {sk
   assert.ok(expenses.total && ballots.total,'O índice precisa conter despesas e votos nominais reais')
   const person=await api('/api/records/politician/'+expenses.items[0].owner)
   await page.goto(base)
-  await page.getByRole('heading',{name:'Entenda quem governa o Brasil e acompanhe suas decisões.'}).waitFor()
+  await page.getByRole('heading',{name:'O que você quer saber sobre quem representa você?'}).waitFor()
   await page.getByRole('button',{name:'Carregar indicadores e mapa'}).click()
   await page.locator('.maplibregl-canvas').waitFor({timeout:10000})
   await page.getByLabel('Pesquisa global',{exact:true}).fill(person.title)

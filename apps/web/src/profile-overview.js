@@ -17,7 +17,7 @@ export function profileYear(params){
 
 export function profileTab(base,slug,year){
   const path='#'+base+'/'+slug
-  return year&&['geral','expense','ballot','proposal'].includes(slug)?path+'?'+period(year):path
+  return year&&['geral','expense','ballot','proposal','acervo','timeline','grafo','radar'].includes(slug)?path+'?'+period(year):path
 }
 
 function facts(person){

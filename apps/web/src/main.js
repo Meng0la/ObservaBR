@@ -1,3 +1,4 @@
+import {modeBar} from './modes.js'
 import {interpret,prompts,states} from './search.js'
 import {congress} from './congress.js'
 import {activeFilters,initials,representatives,directoryHeading,partyLabel} from './directory.js'
@@ -172,7 +173,7 @@ function dashboard(signal) {
     el('div',{},state,el('button',{type:'submit'},'Ver deputados')))
   const copy=el('div',{class:'home-copy'},
     el('p',{class:'eyebrow'},'ObservaBR · Independente e apartidário'),
-    el('h1',{},'Entenda quem governa o Brasil e acompanhe suas decisões.'),
+    el('h1',{},'O que você quer saber sobre quem representa você?'),
     el('p',{},'Veja quem representa você na Câmara, como os deputados votam e quais despesas declaram.'),
     find,el('p',{class:'scope'},'Cobertura parcial da Câmara dos Deputados e piloto eleitoral do TSE para deputado federal no DF em 2022. ',
       link('Fontes e limites','#fontes'),' · ',link('Quem somos','#quem-somos')))
@@ -361,7 +362,7 @@ async function profile(path,id,tab,params,signal) {
   if(signal.aborted)return
   const base='politician/'+encodeURIComponent(id)
   const year=profileYear(params)
-  const tabs={geral:'Visão geral',expense:'Despesas',ballot:'Votos nominais',proposal:'Proposições',fontes:'Fontes',vinculos:'Relacionamentos'}
+  const tabs={geral:'Visão geral',expense:'Despesas',ballot:'Votos nominais',proposal:'Proposições',acervo:'Acervo',timeline:'Linha do tempo',grafo:'Conexões',radar:'Conferência',fontes:'Fontes',vinculos:'Relacionamentos'}
   if(!Object.hasOwn(tabs,tab)) tab='geral'
   const content=el('section',{class:'panel'})
   main.replaceChildren(intro(person.title,['Câmara dos Deputados',partyLabel(person.data),person.data?.uf].filter(Boolean).join(' · '),detail(person)),
@@ -379,6 +380,9 @@ async function profile(path,id,tab,params,signal) {
   if(tab==='geral'){
     content.className='profile-summary'
     content.append(overview(person,base,year,signal))
+  } else if(['acervo','timeline','grafo','radar'].includes(tab)){
+    const {archive}=await import('./archive.js')
+    if(!signal.aborted)await archive({content,person,tab,params,signal})
   } else if(tab==='fontes'){
     content.append(sectionTitle('Fonte institucional'),el('p',{},'Dados Abertos da Câmara dos Deputados · '+brDate(person.verified_at)),detail(person))
     const {createExplorer}=await import('./explorer.js')
@@ -484,6 +488,10 @@ async function render(){
   main.replaceChildren(empty('Carregando consulta…'))
   try{
     if(page==='panorama') await dashboard(signal)
+    else if(['investigar','comparar','workspace','limites','guia','desenvolvedor'].includes(page)){
+      const {toolsPage}=await import('./research.js')
+      if(!signal.aborted)await toolsPage({main,page,params,signal})
+    }
     else if(page==='leis')main.replaceChildren(intro('Leis e votações','Veja as propostas em discussão, o resultado de cada votação ou o voto de um parlamentar.'),legislation(),guide('proposal'),guide('vote'))
     else if(page==='pesquisa'||(page==='registros'&&Object.hasOwn(names,rawId))) await listings(path,rawId,params,signal)
     else if(page==='politician'&&rawId) await profile(path,decodeURIComponent(rawId),rawTab||'geral',params,signal)
@@ -615,7 +623,7 @@ async function render(){
     }
   } catch(error){
     if(!signal.aborted)main.replaceChildren(intro('Consulta indisponível',error.message),button('Tentar novamente',render))
-  } finally{if(!signal.aborted){main.setAttribute('aria-busy','false');animateContent();document.title=(main.querySelector('h1')?.textContent||'Panorama')+' · ObservaBR'}}
+  } finally{if(!signal.aborted){main.prepend(modeBar());main.setAttribute('aria-busy','false');animateContent();document.title=(main.querySelector('h1')?.textContent||'Panorama')+' · ObservaBR'}}
 }
 // Keep the directory query on its own history entry and the profile's tabs.
 let directoryOrigin=history.state?.directory

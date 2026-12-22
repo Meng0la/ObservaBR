@@ -21,10 +21,10 @@ export function paths(){
   const questions=[
     ['Quem me representa?','registros/politician','Deputados por nome, partido ou estado'],
     ['Para onde vai o dinheiro público?','despesas','Despesas da cota parlamentar'],
-    ['Como os parlamentares votam?','registros/vote','Votações e votos individuais'],
-    ['Quais projetos estão em discussão?','registros/proposal','Propostas e etapas de tramitação'],
-    ['Quem são os candidatos?','candidatos','Deputado federal no DF em 2022'],
-    ['Como funciona a política brasileira?','entenda','Cargos, eleições e criação de leis']
+    ['Como os políticos votam?','registros/vote','Votações e votos individuais'],
+    ['Investigar um político','investigar','Acervo e linha do tempo'],
+    ['Explorar conexões','investigar?section=grafo','Relações com evidência institucional'],
+    ['Entender o Brasil','entenda','Cargos, eleições e criação de leis']
   ]
   return el('nav',{class:'questions','aria-label':'Explore por pergunta'},
     ...questions.map(([title,path,hint])=>el('a',{href:'#'+path},
