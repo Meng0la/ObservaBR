@@ -1,0 +1,5 @@
+*
+!package.json
+!package-lock.json
+!scan.mjs
+!Dockerfile
