@@ -19,3 +19,22 @@ A API não recebe URLs externas para consulta. O visitante solicita apenas entid
 Lotes gerais passam a ter orçamento, dead-letter e quarentena restrita. Arquivo anual é tratado como entrada não confiável: limite de ZIP/expansão, CRC, nomes de membros restritos e destino institucional fixo; não se extraem nomes arbitrários para o filesystem. Divergência entre fontes não autoriza sobrescrever valores financeiros. Comparações da conciliação usam projeção publicável e mensagens sem valores pessoais.
 
 Backup usa grupo NOLOGIN dedicado com leitura RLS, separado de reader/writer. Dump temporário privado, AES-256-GCM, chave externa, hashes e retenção restrita a nomes próprios. Restauração isolada comprovada; destino externo/ACL ainda não configurados. Não habilitar coleta ou db push pelo simples alinhamento do histórico. Zero alertas do Advisor não comprova ausência de vulnerabilidades. Detalhes e limites em BACKUP_RECOVERY.md.
+
+## Intelligence 2.0 · revisão local de 22/12/2026
+
+| STRIDE e ativo | Controle aplicado | Risco residual e verificação anterior à ampliação |
+|---|---|---|
+| Falsidade de identidade, parlamentar e operador | ID institucional, escolha explícita, conflito em quarentena, papéis temporais e sequência da revisão | Pseudônimo local não autentica equipe. Conferir identidade e originais com segundo revisor |
+| Adulteração de consulta, documento e versão | Parâmetros SQL, formatos estritos, chave de revisão e SHA-256 dos bytes separados da projeção | Hash não garante veracidade. Conferir referências, cadeia de custódia e restauração independente |
+| Repúdio de decisão | Operação de revisão local com UUID, referência e histórico de retificação | Administrador da máquina pode alterar o arquivo. Restringir acesso, auditar cópias e definir retenção |
+| Divulgação de conteúdo e hábitos | Minimização, ausência de notas no download padrão, opção de apagar, telemetria por modelo de rota | XSS de mesma origem, restauração da aba, URLs, arquivos e logs de terminal podem expor dados. Não armazenar segredos ou material sensível |
+| Indisponibilidade por busca ou parser | Cota por instância, tempo, bytes, cache, interrupção e isolamento proposto | Não há limite distribuído. Proxy pode resolver DNS novamente. Medir consultas por tema e validar sandbox antes de qualquer arquivo externo |
+| Elevação de privilégio e instruções maliciosas | Sem credenciais de escrita na interface, CLI administrativa local sem HTTP, texto externo não executado, sem ferramenta de SQL livre ou modelo | Testar permissões do sistema, bibliotecas nativas, redirecionamento e conteúdo ativo. Proibir instruções recuperadas no controle de futuras ferramentas |
+
+Referências para revisão manual incluem [OWASP Web](https://owasp.org/Top10/), [API Security](https://owasp.org/API-Security/editions/2023/en/0x11-t10/) e [LLM](https://genai.owasp.org/llm-top-10/). A auditoria de dependências de produção não cobre imagens, pacotes de sistema, Python, código próprio ou configurações remotas.
+
+### Governança e resposta
+
+Antes de incorporar uma nova fonte, documentar finalidade, hipótese de tratamento, minimização, direito de reprodução, responsável pela revisão, prazo de retenção e canal de correção. Submeter a avaliação competente à luz da [LGPD](https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm) e da [LAI](https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2011/lei/l12527.htm). Disponibilidade pública não resolve essas questões. Não coletar CPF integral, residência, documentos pessoais ou dados de terceiros alheios ao interesse público.
+
+Diante de contestação ou retirada, interromper divulgação da associação sob análise, preservar somente evidência autorizada em ambiente restrito, confirmar ID e papel, registrar decisão e motivo, retificar projeções e revisar cópias e caches. Manter procedimento para recurso e revisão independente. Essa é uma orientação operacional. O formulário local apenas prepara o pedido. Em contexto sensível, distinguir menção, alegação, apuração, decisão, recurso, condenação e absolvição. Exigir evidência atual, atribuição correta e revisão jurídica. Módulo judicial continua fora de operação.

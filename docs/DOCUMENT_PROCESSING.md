@@ -1,0 +1,37 @@
+# Processamento documental privado
+
+## Escopo e fronteira
+
+O Scout existente interpreta JSON de recursos homologados. Um arquivo de terceiros requer outra fronteira de confiança. O extrator local em scripts/documents não participa do Scout, das rotas públicas, da imagem da API ou do piloto de metadados. A rede fica fora do parser. A saída é uma ajuda para revisão humana. O processo não publica, não confirma identidade e não cria uma relação por conta própria.
+
+| Decisão | Benefício | Limite e custo |
+|---|---|---|
+| Biblioteca padrão para HTML, XML, JSON, CSV e texto em UTF-8 | Menos dependências. HTML descarta marcação ativa conhecida e XML rejeita DTD e entidades declaradas | Sem renderização JS, sem recuperação completa de marcação quebrada. O texto continua não confiável |
+| pypdf 7.4.2 com hash de distribuição | Extração textual por página e testes sintéticos reproduzíveis | PDF pode consumir memória antes da validação de saída. Não executar entradas externas no host |
+| Poppler e Tesseract em português, apenas quando há indício de imagem e pouco texto | Evita OCR indiscriminado | Heurística falível, tempo e memória por página, precisão não aferida. Sem inferência de identidade por OCR |
+| Processo isolado sob demanda | Sem serviço permanente, upload público ou credenciais | Requer runtime Linux validado. Imagem e pacotes do SO ainda precisam de fixação por versão, inventário e varredura |
+
+Tika adicionaria uma JVM e mais parsers. Beautiful Soup pode ser reavaliado se HTML irregular causar perda mensurável. PyMuPDF exigiria revisar licença e distribuição antes da escolha. spaCy não resolve sozinho a atribuição de um nome. Não foram realizados benchmarks dessas alternativas. Avaliar custo, segurança, recuperação de texto rotulado e necessidade antes de substituir o caminho atual.
+
+## Contrato document-v1
+
+O chamador deve primeiro verificar permissão, origem, assinatura de formato e cota. A lista de tipos é application/pdf, text/html, application/xml, application/json, text/csv e text/plain. O parser rejeita entradas vazias ou maiores que 2 MiB. Limita PDF a 25 páginas sem senha, texto a 200 mil caracteres, termo a 3–120 caracteres e ocorrências a 50. Calcula SHA-256 sobre a entrada original. Busca literal sem distinção de caixa após compactar espaços, com até 80 caracteres de cada lado. A página inicia em 1 para PDF, é nula para texto. Não há comparação aproximada nem coordenadas de imagem.
+
+Um resultado com status review exige verificação de autoria, conteúdo, papel, período e licença. publish permanece falso. Qualquer erro, timeout, saída incompleta, ausência de JSON válido ou divergência de hash deve ser tratado como quarentena pelo consumidor. Não interpretar falha como ausência de menção. O chamador precisa vincular hash, URL, versão, data de coleta, MIME, permissão, campo e referência privada ao original. Não gravar trechos em logs, distribuir texto bruto ou usar o termo para procurar dados pessoais. A execução isolada não substitui o controle de acesso e a política de descarte.
+
+## Reprodução e homologação
+
+Teste local com Python 3.12 e distribuição verificada de pypdf 7.4.2, somente com dados sintéticos de tests/document_extraction.py.
+
+```sh
+python -B tests/document_extraction.py
+```
+
+Ensaio proposto para ambiente Linux controlado com Docker e GNU timeout. Iniciar com um PDF sintético. O build precisa de acesso aos repositórios de dependências. O processamento recebe bytes em stdin e usa usuário sem privilégio, rede desativada, raiz somente leitura, capacidades removidas, tmpfs de 16 MiB, CPU limitada, 448 MiB de memória, 16 processos e 40 segundos de prazo externo.
+
+```sh
+docker build -t observabr-parser:local scripts/documents
+sh scripts/documents/isolated.sh application/pdf 'Nome institucional' < exemplo-sintetico.pdf
+```
+
+Os quatro testes locais cobriram texto, PDF digital gerado com camada textual, recusas e roteamento simulado ao OCR. Nesta máquina não havia runtime de contêiner e Tesseract operacional. Antes de admitir arquivos externos, conferir isolamento efetivo, encerramento dos filhos em falha, limites sob expansão, revisão de licenças, OCR real de páginas rotuladas, erros por página e destino da quarentena. Não há aprovação para documentos externos ou implantação. Para reverter, suspender o invólucro e remover sua referência na revisão de código. A aplicação principal independe da imagem.

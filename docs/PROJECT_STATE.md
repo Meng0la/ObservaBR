@@ -1,5 +1,14 @@
 # Continuidade — ObservaBR
 
+## 22/12/2026 — Intelligence 2.0, integração local após a auditoria
+
+Branch feat/intelligence-2 sobre 0e72d5f. [Relatório de validação, inventário por commit e reversão](INTELLIGENCE_TEST_REPORT.md). A navegação por intenção, escolha da identidade, acervo, linha do tempo, grafo, triagem de despesas, comparação, coleções e resposta financeira parcial usam o índice existente. A API local acrescenta topic e proposalObjectId. Publicar somente após revisão, com API compatível antes da interface ou juntas. Sem nova migration, push, merge, deploy ou alteração de produção.
+
+[Dez deputados no piloto](INTELLIGENCE_PILOT.md), 277 vínculos e 160 identificadores distintos, sem abrir originais. Planejamento e triagem privados pela CLI, sem despachar pesquisas externas. [Registro de fontes](OSINT_SOURCE_REGISTRY.md) e [limites do extrator](DOCUMENT_PROCESSING.md). PostgreSQL isolado encerrado após 137 testes Node aprovados e dois contratos ignorados. Typecheck, build, 11 casos de navegador e quatro de Python aprovados. OCR real e isolamento do contêiner não executados.
+
+Próximo checkpoint é a revisão rotulada independente, com retenção e autorização definidas, seguida da validação do isolamento e de custos. Sem ampliação, IA ou módulo judicial. Acompanhar separadamente a falha source_budget e a promoção da coleta agendada, sem reabrir jobs ou modificar agendas.
+
+
 ## 22/12/2026 — Intelligence 2.0, fase 0
 
 [Auditoria sobre 0e72d5f](INTELLIGENCE_ARCHITECTURE.md). Doze migrations aplicadas em banco PostgreSQL 17 descartável, 120 testes aprovados, dois ignorados. Render live na mesma revisão, última coleta agendada #69 com sucesso, sem confirmação de promoção. Próximo marco é a entrada por intenção e escolha explícita da identidade.

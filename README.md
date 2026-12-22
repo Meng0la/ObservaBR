@@ -1,4 +1,7 @@
 # ObservaBR
+
+O trabalho local de [ObservaBR Intelligence 2.0](docs/INTELLIGENCE_TEST_REPORT.md) tem validação e limites próprios. Consulte o [piloto de leitura](docs/INTELLIGENCE_PILOT.md) antes de operar as ferramentas privadas. A versão publicada abaixo é anterior a essa integração.
+
 Plataforma independente e apartidária para consulta de dados públicos com evidências. Versão 0.1.0 em desenvolvimento, com interface validada e enriquecimento legislativo inicial. O índice implementado usa dados da Câmara dos Deputados.
 
 MVP publicado: **https://observabr.onrender.com**. Site/API no Render Free, dados no Supabase e Scout complementar agendado no GitHub Actions. A operação não requer processos no computador pessoal. O plano gratuito pode suspender o site por inatividade e demorar na primeira abertura.
