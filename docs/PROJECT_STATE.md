@@ -1,5 +1,11 @@
 # Continuidade — ObservaBR
 
+## 22/12/2026 — Diretório de representantes
+
+Branch local feat/diretorio-representantes sobre bf7f045. A lista adapta as linhas ao celular, permite remover filtros individualmente e oferece acesso a despesas, votos e fonte. O retorno pelo perfil conserva filtros, ordenação e página no histórico da aba. A identificação de cadastro histórico acompanha o partido no diretório, na busca e no perfil. A URL pública dos perfis permanece igual.
+
+Build, typecheck e oito testes de busca, entrada cidadã, navegador e diretório passaram. O primeiro teste de limpeza lia a resposta anterior e foi corrigido para aguardar a nova resposta. Dez capturas em .tools/diretorio, temas claro e escuro de 390 a 1920 px, com dados de teste. Sem falhas de contraste detectadas, rolagem horizontal ou erros de console no diretório. O aviso de chunks acima de 500 kB permanece. Não foi executada a suíte completa de banco. Próximo passo é revisão visual antes de eventual publicação. Sem migrations ou mudanças de infraestrutura. Reverter o commit restaura o diretório anterior.
+
 ## 22/12/2026 — Diagnóstico local do limite da fonte
 
 O PR #45 foi integrado em `42cde5f`. Na [simulação remota](https://github.com/Meng0la/ObservaBR/actions/runs/51061125928), os 13 testes passaram e a consulta parou em `source_budget` antes de gravar. A simulação local também parou nessa etapa. A causa específica permanece indeterminada.
