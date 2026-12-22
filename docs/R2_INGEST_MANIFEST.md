@@ -46,6 +46,20 @@ Para eventual piloto remoto, revisar antes a capacidade gratuita, credenciais re
 
 Não há migration ou deploy web necessário. A sequência futura é revisão, teste isolado autorizado e avaliação dos resultados antes de propor ativação operacional. Para reverter, retirar a opção do ambiente do processo e voltar ao código anterior, preservando os objetos e o checkpoint. O leitor v1 continua aceitando o checkpoint e mantém o total de bytes já contabilizado. Não alterar cron ou reprocessar histórico por conta desta reversão.
 
+## Diagnóstico do limite da fonte
+
+Quando a CLI interrompe com `stage=source_budget`, `requests` conta tentativas iniciadas pelo coletor e `bytes` soma os blocos de resposta JSON recebidos. O bloco que ultrapassou o teto entra na contagem. O campo `limit` indica o bloqueio aplicado.
+
+| Valor | Interpretação |
+| --- | --- |
+| `deadline` | O prazo expirou ou o próximo horário permitido ficou fora dele. |
+| `retry_wait` | A espera necessária para uma nova tentativa ultrapassaria o prazo. |
+| `requests` | A próxima tentativa excederia o total permitido. |
+| `bytes` | A leitura ultrapassou o limite acumulado de resposta. |
+| `unknown` | O erro não trouxe classificação reconhecida. |
+
+Quando disponível, `last_failure` informa a última falha recuperável desta consulta (`timeout`, `dns`, `connection`, `http_429`, `http_5xx` ou `other`). A categoria não comprova a causa original nem indisponibilidade geral. A CLI omite URL, conteúdo, cabeçalhos e mensagens de erro. Manter os limites e respeitar a espera da fonte. Conferir o consumo antes de novo dry-run manual e usar apenas um hash obtido em simulação bem-sucedida e revisada. Para reverter o diagnóstico, reverter o commit em PR. Não há migration ou deploy de aplicação.
+
 ## Piloto isolado em revisão
 
 O único acesso de escrita disponível fica no GitHub Actions. O mantenedor confirmou o bucket privado e folga para três objetos. A execução remota depende da revisão do PR e da presença do workflow na branch padrão. A abertura do Draft não executa a escrita. Não acionar a coleta geral para testar o piloto.

@@ -1,8 +1,10 @@
 import {test} from 'node:test'
+import {spawnSync} from 'node:child_process'
+import {fileURLToPath} from 'node:url'
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import {readFile} from 'node:fs/promises'
-import {CollectionBudgetExceeded,collectionUrl,type Task} from '../packages/collectors/camara/index.ts'
+import {CollectionBudgetExceeded,collectionUrl,configureCollectionBudget,type Task} from '../packages/collectors/camara/index.ts'
 import {pilot} from '../scripts/storage/pilot-ingest-manifest.ts'
 import type {StoredObject} from '../scripts/storage/ingest-manifest.ts'
 
@@ -86,4 +88,31 @@ test('workflow exclusivo de acionamento manual e segredos restritos ao último p
 
 test('orçamento esgotado não produz resumo de sucesso nem gravação',async()=>{
  await assert.rejects(pilot({},async()=>{throw new CollectionBudgetExceeded()},forbidden),{message:'source_budget'})
+})
+
+test('prazo vencido bloqueia antes da rede e o diagnóstico ignora textos não reconhecidos',async()=>{
+ configureCollectionBudget({deadline:0,maxRequests:2,maxBytes:512*1024})
+ try{
+  await assert.rejects(pilot({},undefined,forbidden),{message:'source_budget',diagnostic:' limit=deadline requests=0 bytes=0'})
+  const unexpected=Object.assign(new CollectionBudgetExceeded('private'),{limit:'secret',lastFailure:'secret'})
+  await assert.rejects(pilot({...approved,PILOT_PAGE_SHA256:'0'.repeat(64)},async()=>{throw unexpected},forbidden),
+   {message:'source_budget',diagnostic:' limit=unknown requests=0 bytes=0'})
+ }finally{configureCollectionBudget()}
+})
+
+test('CLI distingue limites e causas sem imprimir exceções ou detalhes da consulta',()=>{
+ for(const [scenario,expected] of [
+  ['bytes','limit=bytes requests=1 bytes=524289'],
+  ['retry','limit=retry_wait requests=1 bytes=0 last_failure=http_429'],
+  ['ABORT_ERR','limit=requests requests=2 bytes=0 last_failure=timeout'],
+  ['ENOTFOUND','limit=requests requests=2 bytes=0 last_failure=dns'],
+  ['secret-code','limit=requests requests=2 bytes=0 last_failure=other']
+ ]){
+  const run=spawnSync(process.execPath,['--import','./tests/fixtures/pilot-source-budget.mjs','scripts/storage/pilot-ingest-manifest.ts'],{
+   cwd:fileURLToPath(new URL('..',import.meta.url)),encoding:'utf8',timeout:15000,env:{TEST_SOURCE_FAILURE:scenario}
+  })
+  assert.equal(run.status,1,run.stderr)
+  assert.equal(run.stdout,'')
+  assert.equal(run.stderr.trim(),'R2_MANIFEST_PILOT_BLOCKED stage=source_budget '+expected)
+ }
 })
