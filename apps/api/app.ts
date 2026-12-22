@@ -1,4 +1,5 @@
 import Fastify from 'fastify'
+import {collectMetrics} from './operational-metrics.ts'
 import helmet from '@fastify/helmet'
 import limiter from '@fastify/rate-limit'
 import staticFiles from '@fastify/static'
@@ -36,8 +37,12 @@ const search=z.object({
   party:z.string().trim().min(1).max(80).optional(),sort:sort.optional(),
   year:expenseYear.optional(),month:z.coerce.number().int().min(1).max(12).optional(),category:expenseCategory.optional(),
   includeVoting:z.literal('1').optional(),
+  topic:z.string().trim().min(2).max(120).optional(),
+  proposalObjectId:z.string().regex(/^[1-9]\d{0,12}$/).optional(),
   page:z.coerce.number().int().min(1).max(40000).default(1),format:z.enum(['json','csv']).optional()
 }).refine(v=>!v.from||!v.to||v.from<=v.to)
+  .refine(v=>!v.topic||(v.kind==='ballot'&&!!v.owner))
+  .refine(v=>!v.proposalObjectId||v.kind==='vote')
   .refine(v=>(!v.year&&!v.month&&!v.category)||(v.kind==='expense'&&!!v.year))
   .refine(v=>!v.includeVoting||(v.kind==='ballot'&&!!v.owner))
 // Keep raw accounting values in the index; publish confirmed corrections separately.
@@ -68,6 +73,12 @@ export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetai
   const coverageCache=new Map<string,{expires:number,value:unknown}>()
   let coverageActive=0
   const api=Fastify({bodyLimit:4096,disableRequestLogging:true,logger:{redact:['req.headers.authorization','req.headers.cookie']}})
+  if(process.env.OBSERVABR_LOCAL_METRICS==='1'){
+    const snapshot=collectMetrics(api,db)
+    const timer=setInterval(()=>api.log.info({metrics:snapshot()},'aggregated_api_metrics'),60_000)
+    timer.unref()
+    api.addHook('onClose',async()=>{clearInterval(timer)})
+  }
   await api.register(helmet,{contentSecurityPolicy:{directives:{
     defaultSrc:["'self'"],scriptSrc:["'self'"],styleSrc:["'self'","'unsafe-inline'"],
     workerSrc:["'self'","blob:"],imgSrc:["'self'","data:","blob:","https://www.camara.leg.br","https://www.camara.leg.br/internet/"],
@@ -216,6 +227,18 @@ export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetai
     if(q.month) terms.push("data->>'month'="+bind(String(q.month)))
     if(q.category) terms.push(expenseCategorySql+'='+bind(q.category))
     if(q.voteId) terms.push("data->>'voteId'="+bind(q.voteId))
+    if(q.proposalObjectId)terms.push("data->>'proposalUrl'="+bind('https://dadosabertos.camara.leg.br/api/v2/proposicoes/'+q.proposalObjectId))
+    if(q.topic){
+      const term=bind(q.topic)
+      // Only the linked vote can supply context. Never infer the object from a name match.
+      terms.push(`exists (
+        select 1 from records v
+        left join entity_contexts c on c.kind='vote' and c.external_id=v.id
+        where v.kind='vote' and v.id=records.data->>'voteId'
+        and strpos(lower(unaccent(concat_ws(' ',v.data->>'object',c.context->>'object',
+          c.context#>>'{mainProposal,label}',c.context#>>'{mainProposal,summary}'))),
+          lower(unaccent(${term}::text)))>0)`)
+    }
     if(q.vote) terms.push("data->>'vote'="+bind(q.vote))
     if(q.uf) {
       const uf=bind(q.uf)
