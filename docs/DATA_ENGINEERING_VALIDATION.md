@@ -1,5 +1,11 @@
 # Engenharia de dados — validação em andamento
 
+## 22/12/2026 — Diagnóstico local do piloto
+
+A [execução 51061125928](https://github.com/Meng0la/ObservaBR/actions/runs/51061125928) parou em `source_budget` após 65 segundos. A duração sozinha não permite determinar o motivo. Os dois passos de escrita foram ignorados. O novo diagnóstico foi validado localmente sem consultar Câmara ou R2. A CLI real foi executada em subprocessos com transporte simulado, cobrindo excesso de bytes, HTTP 429 com espera superior ao prazo restante, timeout, DNS e código desconhecido. Os testes exigem saída exata e ausência de mensagens privadas.
+
+Em Node 24, `node --test tests/storage-manifest-pilot.test.ts tests/storage-ingest-manifest.test.ts tests/storage-r2-only.test.ts tests/camara.test.ts tests/general-batch.test.ts` teve 30 aprovações e zero falhas. Ficaram desativados o contrato ao vivo e seis testes de banco sem TEST_DATABASE_URL. Typecheck e build passaram com aviso do Vite sobre tamanho dos pacotes. A auditoria npm passou sem vulnerabilidades conhecidas usando as autoridades certificadoras do sistema após falha de acesso e de cadeia TLS. Nenhuma migration, publicação ou execução remota nesta validação.
+
 ## 21/12/2026 — Piloto manual de uma página e três objetos privados
 
 Branch feat/manifesto-privado-r2. [Procedimento e reversão](R2_INGEST_MANIFEST.md#piloto-isolado-em-revisão). O piloto tem workflow manual próprio, sem agendamento. A simulação na Câmara com TLS e proxy do ambiente retornou 100 linhas, 100 registros projetados e 24.392 bytes simulados. A primeira tentativa sem o proxy não concluiu. Nenhuma gravação no R2. Somente uma execução manual na main após revisão pode usar os segredos, com confirmação do bucket e hash revisado. A escrita usa prefixo por execução, checkpoint isolado e no máximo três objetos. Não houve alteração de collection.yml, migration, deploy ou publicação no índice.

@@ -1,5 +1,11 @@
 # Continuidade — ObservaBR
 
+## 22/12/2026 — Diagnóstico local do limite da fonte
+
+O PR #45 foi integrado em `42cde5f`. Na [simulação remota](https://github.com/Meng0la/ObservaBR/actions/runs/51061125928), os 13 testes passaram e a consulta parou em `source_budget` antes de gravar. A simulação local também parou nessa etapa. A causa específica permanece indeterminada.
+
+A branch local `fix/diagnostico-orcamento-piloto` acrescenta o limite atingido, contadores e a categoria da última falha recuperável. [Validação](DATA_ENGINEERING_VALIDATION.md) com 30 testes aprovados e 7 ignorados, typecheck e build concluídos. Após revisão e integração, conferir consumo e seguir o [procedimento do piloto](R2_INGEST_MANIFEST.md#diagnóstico-do-limite-da-fonte) para outro dry-run manual. Nenhuma alteração de cron, banco ou armazenamento.
+
 ## 21/12/2026 — Piloto manual de uma página e três objetos privados
 
 Branch feat/manifesto-privado-r2. [Procedimento e reversão](R2_INGEST_MANIFEST.md#piloto-isolado-em-revisão). O piloto tem workflow manual próprio, sem agendamento. A simulação na Câmara com TLS e proxy do ambiente retornou 100 linhas, 100 registros projetados e 24.392 bytes simulados. A primeira tentativa sem o proxy não concluiu. Nenhuma gravação no R2. Somente uma execução manual na main após revisão pode usar os segredos, com confirmação do bucket e hash revisado. A escrita usa prefixo por execução, checkpoint isolado e no máximo três objetos. Não houve alteração de collection.yml, migration, deploy ou publicação no índice.

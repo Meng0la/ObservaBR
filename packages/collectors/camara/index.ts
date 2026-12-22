@@ -226,7 +226,17 @@ export function parsePage(raw: Buffer, task: Task, page: number, url: string, ar
   return { page, url, raw, records, next,observations,sourceRows:body.dados.length,duplicates,representationVariants,monetaryVariantOf }
 }
 
-export class CollectionBudgetExceeded extends Error {}
+type BudgetLimit = 'deadline' | 'requests' | 'bytes' | 'retry_wait'
+type AttemptFailure = 'timeout' | 'dns' | 'connection' | 'http_429' | 'http_5xx' | 'other'
+export class CollectionBudgetExceeded extends Error {
+  readonly limit?: BudgetLimit
+  readonly lastFailure?: AttemptFailure
+  constructor(message?: string, limit?: BudgetLimit, lastFailure?: AttemptFailure) {
+    super(message)
+    this.limit = limit
+    this.lastFailure = lastFailure
+  }
+}
 type BudgetConfig={deadline:number,maxRequests:number,maxBytes:number,attemptTimeoutMs?:readonly [number,number,number]}
 let budget:(BudgetConfig&{requests:number,bytes:number})|undefined
 export function configureCollectionBudget(config?:BudgetConfig) {
@@ -243,8 +253,24 @@ class RemoteFailure extends Error {
     this.retryAfter = retryAfter
   }
 }
-async function download(url: URL, timeoutMs: number): Promise<Buffer> {
-  if(budget&&(Date.now()>=budget.deadline||budget.requests>=budget.maxRequests))throw new CollectionBudgetExceeded('Orçamento da fonte atingido')
+// Keep only a bounded category across attempts. Error text can include proxy details.
+function attemptFailure(error: unknown): AttemptFailure {
+  if (error instanceof RemoteFailure) {
+    if (error.status === 429) return 'http_429'
+    if (error.status >= 500 && error.status < 600) return 'http_5xx'
+  }
+  if (error instanceof Error && 'code' in error) {
+    switch (error.code) {
+      case 'ABORT_ERR': case 'ETIMEDOUT': return 'timeout'
+      case 'EAI_AGAIN': case 'ENOTFOUND': return 'dns'
+      case 'ECONNRESET': case 'ECONNREFUSED': case 'ENETUNREACH': return 'connection'
+    }
+  }
+  return 'other'
+}
+async function download(url: URL, timeoutMs: number, lastFailure?: AttemptFailure): Promise<Buffer> {
+  if (budget && Date.now() >= budget.deadline) throw new CollectionBudgetExceeded('Orçamento da fonte atingido', 'deadline', lastFailure)
+  if (budget && budget.requests >= budget.maxRequests) throw new CollectionBudgetExceeded('Orçamento da fonte atingido', 'requests', lastFailure)
   if(budget)budget.requests++
   // Proxy use is an operator decision. The proxy resolves the fixed institutional
   // hostname again, while TLS still validates that hostname inside the tunnel.
@@ -283,7 +309,7 @@ async function download(url: URL, timeoutMs: number): Promise<Buffer> {
         size += chunk.length
         if(budget){
           budget.bytes+=chunk.length
-          if(budget.bytes>budget.maxBytes){res.destroy(new CollectionBudgetExceeded('Orçamento de bytes atingido'));return}
+          if(budget.bytes>budget.maxBytes){res.destroy(new CollectionBudgetExceeded('Orçamento de bytes atingido','bytes'));return}
         }
         if (size > byteLimit) res.destroy(Error('Documento excede o limite'))
         else chunks.push(chunk)
@@ -298,19 +324,21 @@ async function download(url: URL, timeoutMs: number): Promise<Buffer> {
 
 let nextSlot = 0
 async function readPage(url: URL) {
+  let lastFailure: AttemptFailure | undefined
   for (let attempt = 0; ; attempt++) {
     const slot = Math.max(Date.now(), nextSlot)
-    if(budget&&slot>=budget.deadline)throw new CollectionBudgetExceeded('Orçamento de duração atingido')
+    if(budget&&slot>=budget.deadline)throw new CollectionBudgetExceeded('Orçamento de duração atingido','deadline',lastFailure)
     nextSlot = slot + 1500
     await delay(Math.max(0, slot - Date.now()))
-    try { return await download(url,budget?.attemptTimeoutMs?.[attempt]??30000) } catch (error) {
+    try { return await download(url,budget?.attemptTimeoutMs?.[attempt]??30000,lastFailure) } catch (error) {
       if(error instanceof CollectionBudgetExceeded)throw error
       const remote = error instanceof RemoteFailure ? error : null
       if (remote?.retryAfter) nextSlot = Math.max(nextSlot, Date.now() + remote.retryAfter)
       if (attempt === 2 || (remote && ![429, 500, 502, 503, 504].includes(remote.status)) ||
           (remote && remote.retryAfter > 60000)) throw error
       const pause=Math.max(1500 * 2 ** attempt+Math.random()*500,remote?.retryAfter??0)
-      if(budget&&Date.now()+pause>=budget.deadline)throw new CollectionBudgetExceeded('Retry excede o orçamento')
+      lastFailure = attemptFailure(error)
+      if(budget&&Date.now()+pause>=budget.deadline)throw new CollectionBudgetExceeded('Retry excede o orçamento','retry_wait',lastFailure)
       await delay(pause)
     }
   }
