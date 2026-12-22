@@ -20,7 +20,7 @@ function hub(main){
  ]
  main.replaceChildren(heading('Educação cívica','Entenda o Brasil','Política parece complicada quando começa pelas palavras difíceis. Aqui, ela começa por situações que fazem parte da sua vida.'),
   el('section',{class:'learn-opening'},el('p',{class:'learn-lead'},'Uma rua sem luz. Uma escola com problema. Uma lei em debate. Cada assunto tem um caminho — e saber o caminho ajuda a cobrar melhor.'),
-   link('Começar pelo questionário','#entenda/cobrar','button')),
+   el('div',{class:'actions'},link('Começar pelo questionário','#entenda/cobrar','button'),link('Fiscalizar passo a passo','#guia'))),
   el('section',{class:'learn-index','aria-label':'Capítulos'},...chapters.map(([path,title,text],index)=>el('a',{href:'#entenda/'+path,class:'learn-chapter'},el('span',{class:'learn-number'},String(index+1).padStart(2,'0')),el('h2',{},title),el('p',{},text)))),
   callout('Um cuidado importante','As responsabilidades podem ser compartilhadas e mudar conforme o serviço. Este módulo oferece um primeiro caminho, não substitui a Constituição, a lei local ou o canal oficial.'),
   sourceList('constitution','offices','process'))

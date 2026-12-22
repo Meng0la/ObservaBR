@@ -79,7 +79,7 @@ test('panorama, perfil, fonte original, consulta, Quem somos e navegação móve
     return route.fulfill({json:data})
   })
   await page.goto(server.resolvedUrls.local[0])
-  await page.getByRole('heading',{name:'Entenda quem governa o Brasil e acompanhe suas decisões.',exact:true}).waitFor()
+  await page.getByRole('heading',{name:'O que você quer saber sobre quem representa você?',exact:true}).waitFor()
   await page.locator('main').getByRole('link',{name:'Quem somos',exact:true}).waitFor()
   await page.getByRole('complementary',{name:'Atualização dos dados'}).getByText('Dados atualizados em lotes.',{exact:true}).waitFor()
   assert.deepEqual(apiRequests,[])

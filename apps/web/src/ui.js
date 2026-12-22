@@ -85,7 +85,7 @@ export function evidence(row) {
   if(row.kind&&row.id){
     const target=row.kind==='politician'?'#politician/'+encodeURIComponent(row.id)+'/fontes':
       '#registro/'+row.kind+'/'+encodeURIComponent(row.id)+(row.kind==='vote'?'/api':'')
-    document.querySelector('#evidence-body').append(el('a',{href:target,onclick:()=>dialog.close()},'Abrir API Explorer no ObservaBR'))
+    document.querySelector('#evidence-body').append(el('a',{href:'#contestacao?'+new URLSearchParams({kind:row.kind,id:row.id}),onclick:()=>dialog.close()},'Contestar ou corrigir este registro'),el('a',{href:target,onclick:()=>dialog.close()},'Abrir API Explorer no ObservaBR'))
   }
   dialog.classList.add('evidence-panel')
   dialog.showModal()

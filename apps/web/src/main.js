@@ -1,3 +1,4 @@
+import {modeBar} from './modes.js'
 import {interpret,prompts,states} from './search.js'
 import {congress} from './congress.js'
 import {activeFilters,initials,representatives,directoryHeading,partyLabel} from './directory.js'
@@ -172,7 +173,7 @@ function dashboard(signal) {
     el('div',{},state,el('button',{type:'submit'},'Ver deputados')))
   const copy=el('div',{class:'home-copy'},
     el('p',{class:'eyebrow'},'ObservaBR · Independente e apartidário'),
-    el('h1',{},'Entenda quem governa o Brasil e acompanhe suas decisões.'),
+    el('h1',{},'O que você quer saber sobre quem representa você?'),
     el('p',{},'Veja quem representa você na Câmara, como os deputados votam e quais despesas declaram.'),
     find,el('p',{class:'scope'},'Cobertura parcial da Câmara dos Deputados e piloto eleitoral do TSE para deputado federal no DF em 2022. ',
       link('Fontes e limites','#fontes'),' · ',link('Quem somos','#quem-somos')))
@@ -219,7 +220,7 @@ function filters(kind,params,path,parties=[],termLabel='Termo') {
   form.onsubmit=e=>{
     e.preventDefault()
     const values=Object.fromEntries(new FormData(form))
-    if(params.has('voteId'))values.voteId=params.get('voteId')
+    for(const key of ['voteId','proposalObjectId'])if(params.has(key))values[key]=params.get(key)
     if(kind==='expense')for(const key of ['category','owner'])if(params.has(key))values[key]=params.get(key)
     if(values.from&&values.to&&values.from>values.to){form.elements.to.setCustomValidity('Escolha uma data posterior ao início.');form.reportValidity();form.elements.to.setCustomValidity('');return}
     navigate(path,values)
@@ -243,7 +244,7 @@ async function requestCollection(name, box, signal) {
 }
 async function results(kind, owner, params, path, signal, renderRows=recordsTable) {
   const query=new URLSearchParams()
-  for(const key of ['q','uf','party','sort','from','to','page','voteId']) if(params.get(key)) query.set(key,params.get(key))
+  for(const key of ['q','uf','party','sort','from','to','page','voteId','topic','proposalObjectId']) if(params.get(key)) query.set(key,params.get(key))
   if(kind) query.set('kind',kind)
   if(kind==='expense')for(const key of expenseListKeys)if(params.get(key))query.set(key,params.get(key))
   if(owner) query.set('owner',owner)
@@ -332,6 +333,9 @@ async function listings(path,kind,params,signal) {
   }else box.before(guide(kind))
   if(!kind)box.before(el('p',{class:'stamp'},'Use a busca do cabeçalho com “Deputados de São Paulo” ou “Partido” seguido da sigla. Para pesquisar um termo em todas as categorias do índice, use aspas duplas.'))
   if(['proposal','vote','ballot'].includes(kind))box.before(legislation())
+  if(kind==='vote'&&params.has('proposalObjectId'))box.before(el('p',{class:'coverage-note'},
+    'Somente votações em que o campo oficial de objeto aponta para a proposição '+params.get('proposalObjectId')+'. ',
+    link('Ver todas as votações','#registros/vote')))
   if(!kind&&params.get('q')){
     const term=new URLSearchParams({q:params.get('q')})
     box.before(el('div',{class:'actions'},'Buscar em',
@@ -361,7 +365,7 @@ async function profile(path,id,tab,params,signal) {
   if(signal.aborted)return
   const base='politician/'+encodeURIComponent(id)
   const year=profileYear(params)
-  const tabs={geral:'Visão geral',expense:'Despesas',ballot:'Votos nominais',proposal:'Proposições',fontes:'Fontes',vinculos:'Relacionamentos'}
+  const tabs={geral:'Visão geral',expense:'Despesas',ballot:'Votos nominais',proposal:'Proposições',acervo:'Acervo',timeline:'Linha do tempo',grafo:'Conexões',radar:'Conferência',fontes:'Fontes',vinculos:'Relacionamentos'}
   if(!Object.hasOwn(tabs,tab)) tab='geral'
   const content=el('section',{class:'panel'})
   main.replaceChildren(intro(person.title,['Câmara dos Deputados',partyLabel(person.data),person.data?.uf].filter(Boolean).join(' · '),detail(person)),
@@ -379,6 +383,9 @@ async function profile(path,id,tab,params,signal) {
   if(tab==='geral'){
     content.className='profile-summary'
     content.append(overview(person,base,year,signal))
+  } else if(['acervo','timeline','grafo','radar'].includes(tab)){
+    const {archive}=await import('./archive.js')
+    if(!signal.aborted)await archive({content,person,tab,params,signal})
   } else if(tab==='fontes'){
     content.append(sectionTitle('Fonte institucional'),el('p',{},'Dados Abertos da Câmara dos Deputados · '+brDate(person.verified_at)),detail(person))
     const {createExplorer}=await import('./explorer.js')
@@ -389,7 +396,10 @@ async function profile(path,id,tab,params,signal) {
   } else if(tab==='ballot'){
     const {ballotGuide,deputyBallots}=await import('./deputy-votes.js')
     if(signal.aborted)return
-    content.append(ballotGuide(),filters(tab,params,path,[],'Buscar no registro nominal'))
+    const form=filters(tab,params,path,[],'Buscar no registro nominal')
+    form.firstElementChild.after(el('label',{},'Tema no objeto ou na ementa',el('input',{type:'search',name:'topic',minlength:2,maxlength:120,value:params.get('topic')||''})))
+    content.append(ballotGuide(),form)
+    if(params.get('topic'))content.append(el('p',{class:'coverage-note'},'O tema pode aparecer na proposta principal mesmo quando o voto é sobre um procedimento. Sem contexto indexado, o registro pode ficar fora da busca.'))
     content.append(await results(tab,id,params,path,signal,deputyBallots))
   } else {
     const form=filters(tab,params,path)
@@ -444,6 +454,9 @@ async function record(kind,id,signal) {
     main.prepend(link('← Voltar às despesas',history.state.expenseList,'directory-return'))
   }
   if(detailSnapshotAt)main.firstElementChild.after(replicaNotice(detailSnapshotAt))
+  if(kind==='proposal'&&/^[1-9]\d{0,12}$/.test(item.data?.proposalId)){
+    main.append(link('Votações com esta proposição como objeto','#registros/vote?proposalObjectId='+item.data.proposalId,'button'))
+  }
   if(kind==='proposal'&&item.data.detailPending){
     const status=el('p',{class:'notice',role:'status'},'Referência institucional identificada. A ficha complementar ainda está pendente.')
     main.append(status,button('Solicitar ficha complementar',async()=>{
@@ -484,6 +497,10 @@ async function render(){
   main.replaceChildren(empty('Carregando consulta…'))
   try{
     if(page==='panorama') await dashboard(signal)
+    else if(['investigar','comparar','workspace','fora-cobertura','guia','contestacao','assistente','desenvolvedor'].includes(page)){
+      const {toolsPage}=await import('./research.js')
+      if(!signal.aborted)await toolsPage({main,page,params,signal})
+    }
     else if(page==='leis')main.replaceChildren(intro('Leis e votações','Veja as propostas em discussão, o resultado de cada votação ou o voto de um parlamentar.'),legislation(),guide('proposal'),guide('vote'))
     else if(page==='pesquisa'||(page==='registros'&&Object.hasOwn(names,rawId))) await listings(path,rawId,params,signal)
     else if(page==='politician'&&rawId) await profile(path,decodeURIComponent(rawId),rawTab||'geral',params,signal)
@@ -615,7 +632,7 @@ async function render(){
     }
   } catch(error){
     if(!signal.aborted)main.replaceChildren(intro('Consulta indisponível',error.message),button('Tentar novamente',render))
-  } finally{if(!signal.aborted){main.setAttribute('aria-busy','false');animateContent();document.title=(main.querySelector('h1')?.textContent||'Panorama')+' · ObservaBR'}}
+  } finally{if(!signal.aborted){main.prepend(modeBar());main.setAttribute('aria-busy','false');animateContent();document.title=(main.querySelector('h1')?.textContent||'Panorama')+' · ObservaBR'}}
 }
 // Keep the directory query on its own history entry and the profile's tabs.
 let directoryOrigin=history.state?.directory

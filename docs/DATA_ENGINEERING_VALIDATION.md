@@ -1,5 +1,12 @@
 # Engenharia de dados — validação em andamento
 
+## 22/12/2026 — Intelligence 2.0, testes locais e leitura limitada
+
+[Protocolo e medições](INTELLIGENCE_PILOT.md). Uma página do diretório e duas por pessoa no índice já publicado. Foram 21 GET, 236.302 bytes, 163 associações de proposição e 114 registros nominais. A identidade é a do índice, sem verificação independente dos originais. Não houve gravação do catálogo real nem expansão do histórico. O catálogo temporário de teste separa documento, vínculo e revisão. O ensaio local cobre colisões, quarentena, versão concorrente, revisão repetida e divergência de partido por período.
+
+A suíte com doze migrations em PostgreSQL 17 isolado passou de 120 para 137 testes aprovados, com os mesmos dois contratos oficiais ignorados. O novo filtro distingue o objeto oficial de uma votação, uma correspondência temática e a proposição principal. A resposta financeira usa competências de 2023 a 2026, centavos com sinal e exclusão das pendências. Sem substituição de valores CEAP, aplicação remota, cron ou reprocessamento. [Resultados, riscos e checkpoint](INTELLIGENCE_TEST_REPORT.md).
+
+
 ## 22/12/2026 — Competência, emissão e comprovantes
 
 Na amostra pública de /api/records?kind=expense&year=2026, 4 dos 25 registros apontavam a PDFs da Câmara e 21 à API. Havia 21 pendências financeiras e 4 registros verificados. Essas duas classificações são independentes. A interface aceita como PDF apenas URLs HTTPS de www.camara.leg.br em /cota-parlamentar/ com extensão PDF e sem credenciais, parâmetros ou fragmentos. Os quatro links foram reconhecidos sem abrir arquivos. A ausência de link reconhecido não prova falta de comprovante.

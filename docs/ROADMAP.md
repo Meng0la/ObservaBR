@@ -1,4 +1,13 @@
 # Roteiro de implementação
+
+## Posição após a integração local de 22/12/2026
+
+[Resultados e pendências das fases 0 a 9](INTELLIGENCE_TEST_REPORT.md). Antes de ampliar, revisar vínculos com evidência independente, estabelecer denominadores, homologar processamento isolado e conferir licenças e quotas por fonte. As ferramentas locais disponíveis não alteram o estado de aprovação das fases. A agenda geral, a conciliação e a publicação continuam com decisões operacionais separadas.
+
+
+## Intelligence 2.0 · 22/12/2026
+
+[Auditoria, critérios de aceite e backlog](INTELLIGENCE_ARCHITECTURE.md). Ordem de execução local 0 auditoria, 1 experiência e consistência, 2 piloto Scout, 3 acervo e linha do tempo, 4 contratos de fontes, 5 relações e manifestações, 6 revisão de divergências, 7 recuperação com evidências, 8 ferramentas privadas e educação, 9 expansão condicionada. O plano anterior a seguir é histórico. Consulte PROJECT_STATE.md antes de operar as agendas.
 Backfill e sincronização implementados para revisão: anos 2026, 2025, 2023, 2024; períodos anteriores somente por expansão explícita. Cadastros temporais separados do perfil atual; cobertura por representante/fonte/categoria/período via API. Piloto local de 2026 medido antes/depois, sem expansão remota. Consulte BACKFILL_STRATEGY.md. Arquivos oficiais completos são preferência de bootstrap após homologação, sem promoção automática de valores divergentes.
 Etapa atual autorizada: engenharia de dados e fechamento progressivo da Câmara. Conciliação em isolamento validada; lote geral, cobertura, backup e métricas em implementação. Produção aguarda aprovação operacional para conciliação e agendamento geral. Consulte DATA_ENGINEERING_VALIDATION.md.
 

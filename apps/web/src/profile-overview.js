@@ -17,7 +17,7 @@ export function profileYear(params){
 
 export function profileTab(base,slug,year){
   const path='#'+base+'/'+slug
-  return year&&['geral','expense','ballot','proposal'].includes(slug)?path+'?'+period(year):path
+  return year&&['geral','expense','ballot','proposal','acervo','timeline','grafo','radar'].includes(slug)?path+'?'+period(year):path
 }
 
 function facts(person){
@@ -68,6 +68,8 @@ export function overview(person,base,year,signal){
     el('p',{class:'activity-period'},year?'Registros de 01/01/'+year+' a 31/12/'+year+' · Cobertura parcial':
       'Escolha um ano e consulte as contagens ou abra uma seção para ver todo o histórico indexado.'),
     el('ul',{},...sections.map(section=>activityRow(person,base,year,section,signal))),
+    el('div',{class:'actions'},link('Subtotal por competência','#assistente?'+new URLSearchParams({id:person.id,year:year||''})),
+      link('Comparar representantes','#comparar?a='+encodeURIComponent(person.id)+(year?'&year='+year:''))),
     el('p',{class:'coverage-note'},'A ausência de registros pode refletir lacunas na coleta. Não permite concluir que não houve gastos ou atividade. ',
       link('Consultar cobertura e fontes','#fontes')))
   if(year)activity.querySelector('.activity-period').append(' · ',link('Retirar período','#'+base+'/geral'))
