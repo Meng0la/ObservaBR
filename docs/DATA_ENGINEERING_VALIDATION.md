@@ -1,5 +1,19 @@
 # Engenharia de dados — validação em andamento
 
+## 21/12/2026 — Piloto manual de uma página e três objetos privados
+
+Branch feat/manifesto-privado-r2. [Procedimento e reversão](R2_INGEST_MANIFEST.md#piloto-isolado-em-revisão). O piloto tem workflow manual próprio, sem agendamento. A simulação na Câmara com TLS e proxy do ambiente retornou 100 linhas, 100 registros projetados e 24.392 bytes simulados. A primeira tentativa sem o proxy não concluiu. Nenhuma gravação no R2. Somente uma execução manual na main após revisão pode usar os segredos, com confirmação do bucket e hash revisado. A escrita usa prefixo por execução, checkpoint isolado e no máximo três objetos. Não houve alteração de collection.yml, migration, deploy ou publicação no índice.
+
+Validação local com Node 24 e PostgreSQL de teste encerrado. 116 testes passaram, dois contratos externos ignorados, 27 testes direcionados aprovados. Typecheck, build, auditoria npm e sentinela de segredos em 25 arquivos passaram. O alerta de tamanho do Vite permanece. Próximo checkpoint é revisão pelo mantenedor e piloto no GitHub Actions após disponibilização do workflow na branch padrão. Não disparar a coleta geral nem realizar merge automático.
+
+## 21/12/2026 — Manifesto privado por revisão, implementação local
+
+Branch feat/manifesto-privado-r2 a partir de cf3ccff. [Contrato, riscos e reversão](R2_INGEST_MANIFEST.md). Opção OBSERVABR_R2_MANIFEST_ENABLED desligada por padrão e ausente do workflow operacional. Confirmação das páginas, manifesto privado imutável por revisão com releitura, depois checkpoint v1 condicional. Os bytes das páginas permanecem compatíveis. O limite de armazenamento inclui os bytes do manifesto quando ativado. O resumo distingue linhas da fonte de linhas projetadas e não indica publicação. Somente o teste de PR foi ampliado em Actions.
+
+Validação final em Node 24 com PostgreSQL isolado encerrado após o uso. npm test teve 111 aprovações, zero falhas e dois contratos oficiais ao vivo ignorados. Oito casos do manifesto incluem execução do comando com transportes simulados, falhas, concorrência por ETag e retomada após perda de confirmação. Typecheck passou após correção dos tipos de Buffer e da asserção do teste. Build passou com aviso de tamanho, sentinela ausente em 25 arquivos e npm audit sem vulnerabilidades conhecidas. Sem acesso ao R2 real, coleta, mudança de cron, migration ou deploy.
+
+Próximo checkpoint proposto é revisão e autorização de piloto isolado com verificação de privacidade, orçamento e hash independente. O novo manifesto não recupera a rodada 66, não gera as projeções mensais do índice e não substitui o pacote revisado do ensaio Parquet. Não habilitar o modo na operação geral a partir deste marco.
+
 ## 21/12/2026 — Resiliência da coleta direta R2
 
 As execuções #59, #60, #62 e #64 registraram `source_page/ABORT_ERR` sem escrita no Supabase. A execução #65, ainda no código anterior, retomou a coleta: oito páginas, 637 linhas da fonte e 196 páginas cumulativas. Isso não confirma publicação nem representa despesas únicas.
