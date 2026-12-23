@@ -75,7 +75,7 @@ export function expenseRows(rows,detail,competence){
     const document=receipt(row)
     return el('li',{},
       el('div',{class:'expense-name'},link(row.title,'#registro/expense/'+encodeURIComponent(row.id)),
-        data.supplier?el('small',{},data.supplier):null,
+        data.supplier?el('small',{},data.supplier):data.archiveRun?el('small',{},'Acervo complementar · fornecedor não informado neste recorte'):null,
         row.owner?link('Representante · '+row.owner,'#politician/'+encodeURIComponent(row.owner),'expense-owner'):null),
       el('div',{class:'expense-dates'},
         el('span',{},'Competência ',el('b',{},data.year?competence(data.year,data.month):'Indisponível')),

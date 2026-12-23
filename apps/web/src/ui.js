@@ -70,22 +70,23 @@ export function evidence(row) {
   const fields = {
     Instituição:'Câmara dos Deputados', 'Identificador no índice':row.id,
     'Data do registro':brDate(row.date), 'Data de publicação':brDate(row.published_at),
-    'Coleta':row.collected_at ? new Date(row.collected_at).toLocaleString('pt-BR') : 'Indisponível',
-    'Última verificação':row.verified_at ? new Date(row.verified_at).toLocaleString('pt-BR') : 'Indisponível',
+    ...(row.data?.archiveRun?{'Dia da coleta na Câmara':brDate(row.data.sourceCollectionDate)}:{}),
+    [row.data?.archiveRun?'Entrada no acervo':'Coleta']:row.collected_at ? new Date(row.collected_at).toLocaleString('pt-BR') : 'Indisponível',
+    [row.data?.archiveRun?'Verificação do arquivo':'Última verificação']:row.verified_at ? new Date(row.verified_at).toLocaleString('pt-BR') : 'Indisponível',
     'Período informado':row.data?.year ? String(row.data.year) : 'Indisponível',
-    'Situação da verificação':row.verification_status || (row.verified_at?'Consulta à fonte registrada':'Sem verificação registrada'),
+    'Situação da verificação':row.data?.archiveRun?'Integridade do arquivo conferida':row.verification_status || (row.verified_at?'Consulta à fonte registrada':'Sem verificação registrada'),
     'Campo consultado':row.field, 'Versão do coletor':row.collector_version, 'SHA-256':row.sha256
   }
   const details = el('dl', {class:'metadata'})
   Object.entries(fields).forEach(([name, value]) => details.append(el('dt',{},name),el('dd',{},value ?? 'Indisponível')))
   document.querySelector('#evidence-body').replaceChildren(el('h3',{},row.title), details,
-    el('p',{},'Registro normalizado a partir de uma resposta da API oficial. A cobertura depende das páginas coletadas.'),
-    el('div',{class:'actions'},sourceLink('Abrir publicação original', row.source_url), sourceLink('Consultar resposta da API', row.api_url)))
+    row.data?.archiveRun?el('p',{},'O acervo complementar guarda parte dos dados da Câmara. O horário exato da consulta original não foi registrado. A página da Câmara pode mudar desde a coleta.'):el('p',{},'Registro normalizado a partir de uma resposta da API oficial. A cobertura depende das páginas coletadas.'),
+    el('div',{class:'actions'},row.data?.archiveRun?null:sourceLink('Abrir publicação original', row.source_url), sourceLink(row.data?.archiveRun?'Conferir na Câmara':'Consultar resposta da API', row.api_url)))
   const dialog=document.querySelector('#evidence')
   if(row.kind&&row.id){
     const target=row.kind==='politician'?'#politician/'+encodeURIComponent(row.id)+'/fontes':
       '#registro/'+row.kind+'/'+encodeURIComponent(row.id)+(row.kind==='vote'?'/api':'')
-    document.querySelector('#evidence-body').append(el('a',{href:'#contestacao?'+new URLSearchParams({kind:row.kind,id:row.id}),onclick:()=>dialog.close()},'Contestar ou corrigir este registro'),el('a',{href:target,onclick:()=>dialog.close()},'Abrir API Explorer no ObservaBR'))
+    document.querySelector('#evidence-body').append(el('div',{class:'actions'},el('a',{href:'#contestacao?'+new URLSearchParams({kind:row.kind,id:row.id}),onclick:()=>dialog.close()},'Contestar ou corrigir este registro'),el('a',{href:target,onclick:()=>dialog.close()},'Abrir API Explorer no ObservaBR')))
   }
   dialog.classList.add('evidence-panel')
   dialog.showModal()

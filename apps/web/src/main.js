@@ -22,7 +22,7 @@ const navigate = (path, params={}) => {
   const query = new URLSearchParams(Object.entries(params).filter(([,v])=>v!=='' && v!=null)).toString()
   location.hash = path + (query ? '?' + query : '')
 }
-const expenseListKeys=['year','month','category','owner']
+const expenseListKeys=['year','month','category','owner','archive']
 const expenseListHash = recorte => '#registros/expense?'+new URLSearchParams(
   Object.entries(recorte).filter(([,value])=>value!=null&&value!==''))
 const categoryLabel = name => name===name.toLocaleUpperCase('pt-BR')
@@ -151,6 +151,8 @@ async function loadPanoramaOverview(host,signal) {
     el('a',{href:'#registros/'+kind,class:'metric'},el('strong',{},data?digits.format((kind==='proposal'?data.counts.proposalLinks:data.counts[kind])??data.counts[kind]??0):'—'),el('span',{},label))))
   const coverage=el('aside',{class:'coverage-copy'},el('p',{class:'eyebrow'},'O alcance dos dados'),el('h2',{},'Cobertura do índice'),
     el('p',{class:'coverage-note'},'A cobertura é parcial e varia por período. Valores financeiros com divergências pendentes ficam fora dos totais.'),
+    data.expenseArchive?.status==='ready'&&data.expenseArchive.added>0?
+      el('p',{class:'coverage-note'},'O total já inclui '+digits.format(data.expenseArchive.added)+(data.expenseArchive.added===1?' despesa do acervo complementar.':' despesas do acervo complementar.'),' ',link('Ver essas despesas','#registros/expense?archive=1','text-link')):archiveWarning(data),
     link('Consultar fontes e períodos','#fontes','text-link'),
     el('p',{class:'stamp'},data.lastVerified?'Índice verificado em '+brDate(data.lastVerified):'Sem verificação registrada'))
   host.replaceChildren(metrics,el('div',{class:'coverage-layout'},coverage,map))
@@ -242,6 +244,10 @@ async function requestCollection(name, box, signal) {
     await show()
   } catch { if(!signal.aborted)box.replaceChildren(empty('Não foi possível solicitar a consulta.'),button('Tentar novamente',()=>requestCollection(name,box,signal))) }
 }
+function archiveWarning(data){
+  return data.expenseArchive?.status==='unavailable'?
+    el('p',{class:'coverage-note',role:'status'},'Parte das despesas está temporariamente indisponível. Os números incluem apenas os registros que conseguimos consultar.'):null
+}
 async function results(kind, owner, params, path, signal, renderRows=recordsTable) {
   const query=new URLSearchParams()
   for(const key of ['q','uf','party','sort','from','to','page','voteId','topic','proposalObjectId']) if(params.get(key)) query.set(key,params.get(key))
@@ -268,6 +274,8 @@ async function results(kind, owner, params, path, signal, renderRows=recordsTabl
   const exports=el('div',{class:'actions'},'Exportar página',exportLink('csv'),exportLink('json'))
   const directory=path==='registros/politician'
   const box=el('div',{})
+  const warning=archiveWarning(result)
+  if(warning)box.append(warning)
   if(directory){
     box.className='directory-results'
     box.append(el('div',{class:'section-title'},directoryHeading(result.total,page,result.items.length),exports),
@@ -310,6 +318,10 @@ async function listings(path,kind,params,signal) {
   const controls=kind==='expense'?expenseControls(form,params):form
   main.replaceChildren(heading,controls,box)
   if(kind==='expense'){
+    if(params.get('archive')==='1'){
+      form.append(el('input',{type:'hidden',name:'archive',value:'1'}))
+      box.before(el('p',{class:'coverage-note'},'Você está vendo apenas as despesas acrescentadas pelo acervo complementar. ',link('Ver todas as despesas','#registros/expense','text-link')))
+    }
     const actions=periodLinks(path,params)
     if(actions)controls.after(actions)
   }
@@ -586,6 +598,7 @@ async function render(){
         ...[['Valor contabilizado',data.total==null?value(data.total):recordsLink(value(data.total))],['Registros no recorte',digits.format(data.records)],['Fora da soma',digits.format(data.pending)]]
           .map(([label,amount])=>el('div',{},el('dt',{},label),el('dd',{class:'mono'},amount))))
       content.replaceChildren(
+        ...[archiveWarning(data)].filter(Boolean),
         el('p',{class:'stamp'},'Competências com registros: '+(data.months.map(row=>competence(year,row.month)).join(', ')||'nenhuma competência mensal identificada')),
         el('p',{class:'stamp'},'Coleta mais recente no recorte: '+brDate(data.lastCollected)+' · Última verificação no recorte: '+brDate(data.lastVerified)),
         indicators,

@@ -5,11 +5,16 @@ import {createStorageCache} from './storage-cache.ts'
 import {createHistoryCanary} from './storage-history.ts'
 import {createExpenseDetailReader} from './storage-expense-detail.ts'
 import {createReadReplica} from './storage-failover.ts'
+import {loadBatch} from './storage-ingest.ts'
 const pool=database()
 const replica=createReadReplica()
 const expenseDetail=createExpenseDetailReader()
 const history=createHistoryCanary()
-const server=await app(pool,history.lookup,expenseDetail.lookup,replica.read)
+// Publish only a complete, reviewed batch. Loading once keeps R2 off the HTTP request path.
+const ingest=process.env.R2_EXPENSE_BATCH_PIN?await loadBatch(process.env).catch(()=>null):undefined
+const server=await app(pool,history.lookup,expenseDetail.lookup,replica.read,ingest)
+if(ingest===null)server.log.warn('R2_EXPENSE_BATCH_UNAVAILABLE')
+if(ingest)server.log.info(ingest.stats,'R2_EXPENSE_BATCH_READY')
 const cache=createStorageCache(server.log,process.env,pool)
 server.addHook('onClose',()=>history.close())
 server.addHook('onClose',()=>cache.close())

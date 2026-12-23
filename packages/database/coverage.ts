@@ -2,10 +2,11 @@ import type pg from 'pg'
 
 export type CoverageFilter={kind:'politician'|'expense'|'proposal'|'vote'|'ballot';year:number;by:'representative'|'source'|'category'|'period';owner?:string;page:number}
 const dimensions={representative:'representative',source:'source',category:'category',period:'period'} as const
-export async function coverage(db:Pick<pg.Pool,'query'>,f:CoverageFilter){
+export async function coverage(db:Pick<pg.Pool,'query'>,f:CoverageFilter,source:{prefix:string,args:string[]}={prefix:'',args:[]}){
  const values=[f.kind,f.year,f.owner??null]
  const dimension=dimensions[f.by]
- const records=`with base as (
+ const observationValues=[...values,...source.args]
+ const records=`${source.prefix?source.prefix+',':'with'} base as (
   select r.*,case when r.kind='ballot' then (select v.date from records v where v.kind='vote' and v.id=r.data->>'voteId') else r.date end event_date
   from records r where kind=$1
  ), observed as (
@@ -23,10 +24,10 @@ export async function coverage(db:Pick<pg.Pool,'query'>,f:CoverageFilter){
   min(collected_at) first_collected,max(collected_at) last_collected,max(verified_at) last_verified`
  const totals=(await db.query(`${records} select ${aggregate},
   (select count(*)::int from observed where observation_year is null and ($3::text is null or representative=$3)) unattributed_period_records,
-  (select count(*)::int from records where kind='politician') indexed_roster from selected`,values)).rows[0]
+  (select count(*)::int from records where kind='politician') indexed_roster from selected`,observationValues)).rows[0]
  const groups=await db.query(`${records} select ${dimension} as dimension,${aggregate} from selected
-  group by ${dimension} order by ${dimension} nulls last limit 100 offset $4`,[...values,(f.page-1)*100])
- const groupedTotal=(await db.query(`${records} select count(*)::int n from (select ${dimension} from selected group by ${dimension}) t`,values)).rows[0].n
+  group by ${dimension} order by ${dimension} nulls last limit 100 offset $${observationValues.length+1}`,[...observationValues,(f.page-1)*100])
+ const groupedTotal=(await db.query(`${records} select count(*)::int n from (select ${dimension} from selected group by ${dimension}) t`,observationValues)).rows[0].n
  const subjectFilter=`($3::text is null or (j.kind<>'ballot' and j.task->>'owner'=$3) or
   (j.kind='ballot' and exists(select 1 from records b where b.kind='ballot' and b.owner=$3 and b.data->>'voteId'=j.task->>'owner')))`
  const scopes=await db.query(`select j.task->>'owner' subject,j.task->>'month' as "month",j.status,j.page,

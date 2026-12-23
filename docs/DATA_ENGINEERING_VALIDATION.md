@@ -328,3 +328,9 @@ expor credenciais, não reativar a escrita antiga e não excluir dados.
 ## Conferência cadastral em 23/12/2026 às 08h31 de Brasília
 
 [Relatório e contrato de revisão](INTELLIGENCE_ROSTER.md). A leitura limitada confirmou 513 IDs na Câmara e 515 no índice, com 512 comuns. A conferência antecedeu a extensão local da saída da CLI. A suíte de inteligência passou em 36 testes, incluindo referências por campo numa divergência com totais idênticos. Typecheck aprovado. Sem alteração em dados, schema, seed ou cron. Próxima etapa é a revisão institucional dos quatro IDs antes de eventual correção.
+
+## 23/12/2026 — Leitura complementar de despesas R2
+
+A API pública respondeu 79.101 despesas. A execução 51346725920 informou 738 linhas em oito páginas. São medidas de origens distintas. A [integração do lote](R2_EXPENSE_API.md) exige conferência privada antes de determinar o acréscimo real. O piloto valida as páginas, retém conflitos, exclui IDs e aliases já publicados e calcula os valores com a projeção financeira vigente, sem escrita no banco.
+
+Ensaio HTTP local com oito páginas sintéticas e 738 linhas. A base de teste começou com uma despesa e um alias dentro da transação. O ensaio contou 736 adições e 737 registros combinados, um pendente e R$ 7.360,00 na soma. Painel, cobertura, histórico, resumo, filtros, paginação, CSV e detalhe verificados sob observabr_reader. O rollback retornou a contagem persistente de despesas a zero. O teste não mede o lote remoto. Sem alteração de agenda, migration, concessão de privilégio ou gravação no bucket.
