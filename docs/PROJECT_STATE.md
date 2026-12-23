@@ -1,5 +1,8 @@
 # Continuidade — ObservaBR
 
+## 23/12/2026 — Pré-verificação do isolamento de OCR
+
+Em feat/verificacao-isolamento-ocr a imagem verifica as restrições efetivas de Linux antes de abrir a entrada. O [roteiro de homologação](DOCUMENT_PROCESSING.md) usa apenas dados sintéticos. Quatro testes de política e dois de OCR passaram no host, incluindo reconhecimento em português. A execução do ponto de entrada sem isolamento recusou a leitura. A auditoria das dependências npm de produção do OCR não apontou vulnerabilidades conhecidas. Não há Docker ou Podman disponível nesta máquina. Homologação em Linux, limites sob carga e encerramento efetivo continuam pendentes. Nenhum documento externo foi processado. Sem migration ou deploy da aplicação. Para reverter, suspender o uso da imagem e reverter o commit.
 ## 23/12/2026 — Carga inicial do mapa
 
 O Render registrou como live o commit ba7ce8a do PR 53. A raiz e /api/health responderam HTTP 200 e a entrada pública referencia o módulo Conexões. A mudança seguinte é apenas local. Em feat/mapa-sob-demanda, os estilos e a referência do worker acompanham a importação dinâmica de MapLibre. O CSS inicial passou de 107.589 para 36.251 bytes e o JS inicial de 66.959 para 67.045 bytes no mesmo ambiente. Com gzip local, os dois somados passaram de 43.042 para 33.012 bytes. O JS do mapa e seu worker continuam com mais de 500 kB cada. O Vite mantém o alerta. O custo foi adiado até o pedido dos indicadores.
