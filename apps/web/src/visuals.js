@@ -1,6 +1,4 @@
 import { el, empty, currency } from './ui.js'
-import 'maplibre-gl/dist/maplibre-gl.css'
-import mapWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 
 export const ufByCode = {
   11:'RO',12:'AC',13:'AM',14:'RR',15:'PA',16:'AP',17:'TO',21:'MA',22:'PI',23:'CE',24:'RN',25:'PB',26:'PE',27:'AL',28:'SE',29:'BA',31:'MG',32:'ES',33:'RJ',35:'SP',41:'PR',42:'SC',43:'RS',50:'MS',51:'MT',52:'GO',53:'DF'
@@ -24,7 +22,7 @@ export async function drawMap(container, states, choose, signal) {
     f.properties.uf = ufByCode[f.properties.codarea]
     f.properties.total = counts.get(f.properties.uf) || 0
   })
-  const {Map: BrazilMap,NavigationControl,Popup,setWorkerUrl} = await import('maplibre-gl')
+  const {Map: BrazilMap,NavigationControl,Popup,setWorkerUrl,mapWorkerUrl} = await import('./map-engine.js')
   setWorkerUrl(mapWorkerUrl)
   if (signal.aborted) return
   const map = new BrazilMap({
