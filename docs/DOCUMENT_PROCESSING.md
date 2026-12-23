@@ -44,9 +44,17 @@ A alternativa scan-por-v1 renderiza cada página com PDF.js e executa Tesseract 
 npm ci --ignore-scripts --prefix scripts/documents/ocr
 node --test tests/ocr.test.mjs
 docker build -t observabr-ocr:local scripts/documents/ocr
-sh scripts/documents/ocr/isolated.sh 'Nome institucional' < autorizado.pdf
+OBSERVABR_OCR_CONTAINER=1 node --test tests/ocr.test.mjs
 ```
 
 O teste sintético renderizou um PDF sem camada textual e reconheceu Documento Oficial e Educação Pública com o motor real. Rejeições por corrupção e excesso de tamanho foram verificadas. A auditoria npm do pacote isolado retornou zero vulnerabilidades conhecidas. O caminho Python anterior é independente. Não se testou o contêiner neste Windows sem Docker ou WSL. Os dois últimos comandos requerem homologação em Linux com dados sintéticos antes de originais externos. O processo Node sozinho não limita memória nativa e o prazo interno depende do event loop. Exigir limite externo e tratar saída ausente, ambígua ou inválida como quarentena.
 
 Limites operacionais de 2 MiB, 5 páginas, 12 milhões de pixels por imagem no decodificador, 2100 px no maior eixo de saída, 200 mil caracteres e 50 correspondências. Uma imagem ignorada, documento vazio ou resultado sem trecho não prova ausência de ocorrência. Conferir o original e revisar licença antes do uso. Sem cadastro automático, serviço pago ou migration. Reverter retirando o comando e sua imagem.
+
+## Pré-verificação do OCR em Linux · 23/12/2026
+
+A imagem inicia por entry.mjs. Antes de importar o leitor de PDF ou ler stdin, exige os quatro UIDs sem root, capacidades zeradas, NoNewPrivs, filtro seccomp ativo, somente a interface lo, raiz somente leitura e /tmp em tmpfs de até 16 MiB com noexec, nosuid e nodev. Requer cgroup v2 com memória até 768 MiB, swap zero, até 48 tarefas e cota de no máximo uma CPU. Informações ilegíveis ou formato desconhecido interrompem a execução com quarentena. A chamada direta de scan.mjs continua reservada aos testes sintéticos locais e não passa pela pré-verificação.
+
+Os quatro testes de tests/ocr-isolation.test.mjs exercitam amostras de arquivos do sistema. A execução de entry.mjs no Windows falhou em segurança antes do processamento. Em Linux com Docker e cgroup v2, os dois últimos comandos acima constroem a imagem e encaminham o PDF sintético, o PDF corrompido e a entrada excessiva ao mesmo isolated.sh. Com a variável ativa, não existe fallback para o host. Confirmar reconhecimento, hash e página do primeiro e quarentena dos demais. Registrar versões do kernel e Docker, ID da imagem e resultado sem anexar dados de pessoas.
+
+A leitura dos limites não verifica o conteúdo da política seccomp, todos os caminhos de escrita, o acesso a sockets montados ou o encerramento do contêiner se o cliente for interrompido. Na homologação ainda é preciso inspecionar os mounts e o perfil de segurança, testar o limite de tempo com uma carga sintética controlada e confirmar que não restaram processos ou contêineres. Não admitir documentos externos até essa etapa. Sem daemon local, a verificação em Docker segue pendente.

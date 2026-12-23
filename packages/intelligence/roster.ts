@@ -138,3 +138,24 @@ export function compareDirectory(snapshot:unknown,rows:unknown[]){
   historicalInCensus:[...official].filter(id=>indexed.get(id)==='period'),
   needsReview:summary.needsReview,write:false}
 }
+
+// Link each discrepancy to the observed field. Missing rows have no invented pointer.
+type DirectoryPage={page:number,items:unknown[],url:string,sha256:string,readAt:string}
+export function reviewDirectory(snapshot:Census,pages:DirectoryPage[]){
+ const report=compareDirectory(snapshot,pages.flatMap(page=>page.items))
+ const differences=new Set([...report.onlyInCensus,...report.onlyInIndex.map(row=>row.id)])
+ const pending=new Set([...differences,...report.historicalInCensus,...report.needsReview])
+ const reference=(page:Pick<DirectoryPage,'url'|'sha256'|'readAt'>,number:number,field:string)=>
+  ({page:number,field,url:page.url,sha256:page.sha256,readAt:page.readAt})
+ const indexed=pages.flatMap(page=>page.items.map((item,i)=>({
+  id:z.object({id:deputyId}).parse(item).id,source:reference(page,page.page,'/items/'+i+'/id')
+ })))
+ const official=snapshot.pages.flatMap(page=>page.rows.map((row,i)=>({
+  id:row.id,source:reference(page,page.number,'/dados/'+i+'/id')
+ })))
+ const review=[...pending].sort((a,b)=>Number(a)-Number(b)).map(id=>({
+  id,official:official.filter(row=>row.id===id).map(row=>row.source),
+  indexed:indexed.filter(row=>row.id===id).map(row=>row.source)
+ }))
+ return {...report,sameIds:differences.size===0,review}
+}
