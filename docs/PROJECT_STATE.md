@@ -1,5 +1,8 @@
 # Continuidade — ObservaBR
 
+## 23/12/2026 — Preparação do teste com cidadãos
+
+[Roteiro e ficha de observação](TESTE_CIDADAO.md) para perfil, despesas, fonte, votação e filtro vazio. Os caminhos e controles foram conferidos com a implementação de Conexões. Nenhum participante foi contatado e não há resultados de uso humano. Próximo passo é uma rodada voluntária com consentimento. Alteração apenas documental, sem migration ou deploy. Para desfazer, reverter o commit do roteiro.
 ## 23/12/2026 — Revisão do cadastro por campo
 
 A releitura de 08h31 de Brasília confirmou quatro diferenças entre o censo oficial e o índice público. A branch feat/revisao-cadastro acrescenta à CLI referências de cada lado para o revisor. [Resultados e próximos passos](INTELLIGENCE_ROSTER.md). Os novos campos foram exercitados em teste controlado após a consulta. Typecheck e 36 testes de inteligência passaram. Nenhuma modificação remota. Sem migration ou deploy da API. Reverter o commit remove apenas o complemento da CLI e a documentação associada.
