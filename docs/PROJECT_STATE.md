@@ -5,6 +5,13 @@
 O Render registrou como live o commit ba7ce8a do PR 53. A raiz e /api/health responderam HTTP 200 e a entrada pública referencia o módulo Conexões. A mudança seguinte é apenas local. Em feat/mapa-sob-demanda, os estilos e a referência do worker acompanham a importação dinâmica de MapLibre. O CSS inicial passou de 107.589 para 36.251 bytes e o JS inicial de 66.959 para 67.045 bytes no mesmo ambiente. Com gzip local, os dois somados passaram de 43.042 para 33.012 bytes. O JS do mapa e seu worker continuam com mais de 500 kB cada. O Vite mantém o alerta. O custo foi adiado até o pedido dos indicadores.
 
 Build, typecheck, seis testes em Chrome e auditoria npm de produção passaram. Os testes verificam que os estilos não estão presentes na abertura, que o mapa recebe estilos e worker depois do clique e que o console fica sem erros. Próximo passo em homologação é medir o primeiro uso em celular com rede limitada. Sem alteração de API, dependência ou migration. Após revisão, publicar o frontend junto da nova pasta de assets. Para voltar, restaurar o build anterior completo.
+## 23/12/2026 — Universidade ObservaBR, Aula 02
+
+Continuidade documental após integração da Aula 01 (PR 59). [Aula 02 — APIs governamentais e HTTP](universidade-observabr/aula-02-apis-http.md), referência 9cb6927. Conteúdo gradual sobre rede, HTTP/TLS, JSON, contratos, paginação, coletor, API pública, segurança, cinco laboratórios delimitados e 24 questões comentadas. Índice atualizado; módulos 03–15 planejados. Sem alteração de código, dependências, migrations, workflows ou produção. Verificações documentais de estrutura e referências; suíte de aplicação e experimentos de rede não executados nesta edição. Reversão por PR documental. Próximo checkpoint: revisão da Aula 02 antes de escrever a Aula 03.
+
+## 23/12/2026 — Universidade ObservaBR, aula inicial
+
+Entrega documental em branch independente baseada em ba7ce8a9: [grade de 15 aulas](universidade-observabr/README.md) e [Aula 01 — Arquitetura completa](universidade-observabr/aula-01-arquitetura.md). Conteúdo para iniciantes com analogias, explicações técnicas, referências ao código, fluxos, laboratório somente leitura e autoavaliação. As demais aulas permanecem planejadas até revisão pedagógica. Sem alterações de código, dependências, migrations, workflows ou deploy. Verificações de conteúdo e referências são documentais; suíte de aplicação não executada nesta edição. Reversão por PR revertendo o commit documental. Próximo checkpoint: aprovação da clareza da Aula 01 pelo mantenedor.
 
 ## 23/12/2026 — Conexões por perguntas
 
