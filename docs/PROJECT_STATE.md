@@ -1,5 +1,13 @@
 # Continuidade — ObservaBR
 
+## 23/12/2026 — Acervo de despesas do R2 na API e no site
+
+Em feat/despesas-r2-api, o [piloto da execução 51346725920](R2_EXPENSE_API.md) atende indicadores, filtros, exportação, detalhe, painel, cobertura e histórico. A tela oferece um link para consultar apenas as adições. A leitura é opcional, exige hash aprovado e preserva o índice e os aliases. Sem migration, cron, importação ou alteração de produção.
+
+Passaram typecheck, build, 65 testes de armazenamento e navegador, três testes Python, verificação de segredo sintético em 32 arquivos e auditoria npm de produção. A primeira execução apontou um nó de texto nulo no painel e diferença de finais de linha no teste da projeção financeira. Ambos corrigidos e revalidados. O aviso de JS grande do mapa permanece. O ensaio HTTP separado com banco isolado e Chrome confirmou a deduplicação de 738 linhas sintéticas e gerou capturas em .tools/ingest. O servidor emitiu depreciações sobre configuração de logs e consultas concorrentes no cliente único do teste.
+
+Próximo passo após revisão é executar a prévia manual sem escrita na main, comparar o saldo real, revisar o hash e só então autorizar a ativação. Sem leitura do lote privado nesta máquina. Rollback pela retirada de R2_EXPENSE_BATCH_PIN e reinício do serviço.
+
 ## 23/12/2026 — Escopo do monitor de manifestações
 
 O [registro de fontes](OSINT_SOURCE_REGISTRY.md) agora distingue os discursos oficiais das redes sociais. A [ficha para avaliar uma plataforma](INTELLIGENCE_MONITOR.md#avaliação-de-uma-rede-social) é planejamento. Conferência do código da CLI e dos testes do monitor. Nenhuma rede autorizada ou consultada, conta vinculada, tarefa agendada ou manifestação publicada. Próxima etapa é verificar uma conta institucional e o contrato da respectiva API. Sem mudança de código, migration ou deploy. Para desfazer, reverter a revisão documental.
