@@ -18,8 +18,8 @@ Cada módulo terá objetivos, analogias, termos técnicos, motivos das decisões
 
 | Aula | Tema | Competência esperada | Estado |
 | --- | --- | --- | --- |
-| 01 | [Arquitetura completa do ObservaBR](aula-01-arquitetura.md) | Explicar o caminho de um dado da fonte até a tela | Disponível para revisão |
-| 02 | APIs governamentais e HTTP | Ler contratos, JSON, paginação e erros | Planejada |
+| 01 | [Arquitetura completa do ObservaBR](aula-01-arquitetura.md) | Explicar o caminho de um dado da fonte até a tela | Integrada à main |
+| 02 | [APIs governamentais e HTTP](aula-02-apis-http.md) | Ler contratos, JSON, paginação e erros | Disponível para revisão |
 | 03 | JavaScript, TypeScript, Node.js e Fastify | Entender módulos, assincronismo e rotas | Planejada |
 | 04 | PostgreSQL e modelagem de dados | Interpretar chaves, tabelas, joins e índices | Planejada |
 | 05 | Scout e automação de coleta | Entender filas, locks, checkpoints e retries | Planejada |
@@ -44,6 +44,6 @@ Cada módulo terá objetivos, analogias, termos técnicos, motivos das decisões
 
 ## Situação do curso
 
-A Aula 01 é a primeira entrega. Os demais módulos serão escritos progressivamente após revisão pedagógica do mantenedor. Não há aulas vazias simulando entregas concluídas.
+As aulas 01 e 02 compõem as entregas iniciais. A Aula 01 foi integrada à main; a Aula 02 aprofunda os fundamentos com cinco laboratórios delimitados e gabarito comentado. Os módulos 03 a 15 serão escritos progressivamente após revisão pedagógica do mantenedor. Não há aulas vazias simulando entregas concluídas.
 
 Voltar ao [README do projeto](../../README.md).
