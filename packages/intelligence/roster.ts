@@ -6,7 +6,7 @@ import {uf,type Member} from './identity.ts'
 import {deputyId,SearchFailure,type SearchProvider} from './search.ts'
 
 export const limits={reference:513,batchSize:10,maxPages:7,maxRequests:9,
- maxBytes:1024*1024,maxPageBytes:160*1024,deadlineMs:90_000,maxInputBytes:512*1024} as const
+ maxBytes:1024*1024,maxPageBytes:160*1024,deadlineMs:230_000,maxInputBytes:512*1024} as const
 const version='camara-current-roster-v1'
 const current={kind:'politician',year:new Date().getUTCFullYear()} as const
 const digest=z.string().regex(/^[a-f0-9]{64}$/)
@@ -119,4 +119,22 @@ export async function runRosterBatch(input:unknown,expected:string,count:number,
  return {mode:'dry-run',rosterSha256:summary.rosterSha256,uniqueIds:summary.uniqueIds,
   batch,batchCount:summary.batchCount,ids,pending,queries,usage:provider.usage(),metrics:catalog.metrics(),
   completeQueries:pending.length===0&&queries.every(q=>!('failure' in q)),published:0,persistedBytes:0}
+}
+
+export function compareDirectory(snapshot:unknown,rows:unknown[]){
+ const {summary}=prepare(snapshot)
+ const official=new Set(summary.batches.flat())
+ const indexed=new Map<string,string>()
+ for(const item of rows){
+  const row=z.object({kind:z.literal('politician'),id:deputyId,
+   data:z.object({rosterMode:z.enum(['current','period']).nullish()})}).parse(item)
+  if(indexed.has(row.id))throw Error('unstable_directory')
+  indexed.set(row.id,row.data.rosterMode??'unknown')
+ }
+ const onlyInIndex=[...indexed].filter(([id])=>!official.has(id)).map(([id,mode])=>({id,mode}))
+ const onlyInCensus=[...official].filter(id=>!indexed.has(id))
+ return {rosterSha256:summary.rosterSha256,census:official.size,indexed:indexed.size,
+  inBoth:official.size-onlyInCensus.length,onlyInIndex,onlyInCensus,
+  historicalInCensus:[...official].filter(id=>indexed.get(id)==='period'),
+  needsReview:summary.needsReview,write:false}
 }

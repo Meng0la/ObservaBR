@@ -1,6 +1,6 @@
 import {collectionUsage,configureCollectionBudget,CollectionBudgetExceeded,readCollectionPage} from '../../packages/collectors/camara/index.ts'
-import {limits,planRoster,readRoster,runRosterBatch} from '../../packages/intelligence/roster.ts'
-import {IndexProvider} from '../../packages/intelligence/search.ts'
+import {compareDirectory,limits,planRoster,readRoster,runRosterBatch} from '../../packages/intelligence/roster.ts'
+import {directoryPages,IndexProvider} from '../../packages/intelligence/search.ts'
 
 async function readSnapshot(){
  const chunks:Buffer[]=[]
@@ -16,12 +16,20 @@ async function readSnapshot(){
 async function main(){
  const args=process.argv.slice(2)
  if(args[0]!=='--dry-run')throw Error('usage')
- if(args.length===1){
+ const compare=args.length===2&&args[1]==='--compare-directory'
+ if(args.length===1||compare){
   const started=Date.now()
-  configureCollectionBudget({deadline:started+limits.deadlineMs,maxRequests:limits.maxRequests,
+  configureCollectionBudget({honorSuccessDelay:true,deadline:started+limits.deadlineMs,maxRequests:limits.maxRequests,
    maxBytes:limits.maxBytes,attemptTimeoutMs:[15000,15000,15000]})
   try{
    const snapshot=await readRoster(readCollectionPage)
+   if(compare){
+    const {pages,bytes}=await directoryPages()
+    const report=compareDirectory(snapshot,pages.flatMap(p=>p.items))
+    console.log(JSON.stringify({report,bytes,pages:pages.map(p=>({url:p.url,sha256:p.sha256,readAt:p.readAt})),
+     official:snapshot.pages.map(p=>({url:p.url,sha256:p.sha256,readAt:p.readAt}))}))
+    return
+   }
    console.log(JSON.stringify({mode:'dry-run',snapshot,plan:planRoster(snapshot),
     usage:{...collectionUsage(),elapsedMs:Date.now()-started},memberRequests:0,published:0,persistedBytes:0}))
   }finally{configureCollectionBudget()}

@@ -127,3 +127,34 @@ test('CLI recusa modo de escrita, lote geral e censo incorreto sem expor o conte
   assert.match(result.stderr,/usage|snapshot_mismatch/)
  }
 })
+
+test('conferência nacional separa histórico, excedentes e ausências sem inferir exercício',async()=>{
+ const {compareDirectory}=await import('../packages/intelligence/roster.ts')
+ const snapshot=await readRoster(makeReader(3))
+ const indexed=[{kind:'politician',id:'2',data:{rosterMode:'period'}},{kind:'politician',id:'3',data:{}},
+  {kind:'politician',id:'4',data:{rosterMode:'current'}}]
+ const result=compareDirectory(snapshot,indexed)
+ assert.equal(result.inBoth,2)
+ assert.deepEqual(result.historicalInCensus,['2'])
+ assert.deepEqual(result.onlyInIndex,[{id:'4',mode:'current'}])
+ assert.deepEqual(result.onlyInCensus,['1'])
+ assert.throws(()=>compareDirectory(snapshot,[...indexed,indexed[0]]))
+})
+
+test('comparação detecta paginação instável e encerra sem requisitar perfis',async()=>{
+ const {directoryPages}=await import('../packages/intelligence/search.ts')
+ for(const stable of [true,false]){
+  let n=0
+  const response=directoryPages(async(url,_,consume)=>{
+   n++
+   assert.equal(url.searchParams.get('kind'),'politician')
+   assert.equal(url.searchParams.get('page'),String(n))
+   const payload=Buffer.from(JSON.stringify({page:n,total:stable||n===1?26:27,pageSize:25,items:Array(n===1?25:1).fill({})}))
+   consume(payload.length)
+   return payload
+  },async()=>{})
+  if(stable)assert.equal((await response).pages.length,2)
+  else await assert.rejects(response)
+  assert.equal(n,2)
+ }
+})
