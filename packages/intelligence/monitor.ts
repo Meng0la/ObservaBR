@@ -32,6 +32,9 @@ export class SpeechLog{
       ON CONFLICT(slot) DO UPDATE SET until_ms=excluded.until_ms WHERE throttle.until_ms<=?`).run(now+hour,now)
     if(!r.changes)throw Error('cooldown')
   }
+  defer(ms:number){
+    if(ms>hour)this.#db.prepare('UPDATE throttle SET until_ms=max(until_ms,?) WHERE slot=1').run(Date.now()+ms)
+  }
   history(){
     return this.#db.prepare('SELECT * FROM versions ORDER BY seq DESC LIMIT 100').all()
   }
@@ -64,11 +67,15 @@ export async function observe(ids:string[],date:string,log:SpeechLog,read=inspec
   period.parse(date)
   log.reserve(Date.now())
   const results=[]
+  let wait=0
   for(const owner of targets){
-    if(results.length)await pause(1500)
+    if(wait>60000)throw Error('cooldown')
+    if(results.length)await pause(Math.max(1500,wait))
     const result=await read({source:'speech',owner,date,page:1})
+    wait=result.retryAfterMs
+    log.defer(wait)
     const changes=log.record(result)
-    results.push({owner,date,changes,read:result.entries.length,more:result.more,quarantine:result.quarantine,
+    results.push({owner,date,retryAfterMs:wait,changes,read:result.entries.length,more:result.more,quarantine:result.quarantine,
       source:result.url,sha256:result.sha256,collectedAt:result.collectedAt,version:result.version})
   }
   return {results,publish:false,coverage:'partial'}
@@ -84,6 +91,6 @@ export async function watch(ids:string[],cycles:number,log:SpeechLog,
     if(i)await pause(hour)
     const row=await run(ids,brazilDay(clock()),log)
     report(row)
-    if(row.results.some(item=>item.more||item.quarantine.length))throw Error('partial')
+    if(row.results.some(item=>item.more||item.quarantine.length||item.retryAfterMs>hour))throw Error('partial')
   }
 }

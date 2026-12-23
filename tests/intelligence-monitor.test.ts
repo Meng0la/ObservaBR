@@ -59,3 +59,17 @@ test('monitor renova o dia de Brasília, interrompe em falha e não atribui aus�
     assert.equal(log.history().length,0)
   }finally{log.close()}
 })
+
+test('HTTP 200 com Retry-After preserva o conteúdo e adia a próxima pessoa',async()=>{
+  const log=new SpeechLog(':memory:')
+  const waits:number[]=[]
+  try{
+    const result=await observe(['123','456'],date,log,async q=>inspectSource(q,async(_q,_signal,setWait)=>{
+      setWait(30000)
+      return Buffer.from(JSON.stringify({dados:[{dataHoraInicio:date+'T15:00',tipoDiscurso:'VOTO'}],links:[]}))
+    }),async ms=>{waits.push(ms)})
+    assert.deepEqual(waits,[30000])
+    assert.equal(result.results.length,2)
+    assert.equal(log.history().length,2)
+  }finally{log.close()}
+})

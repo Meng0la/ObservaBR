@@ -12,10 +12,12 @@ test('coletores usam somente parâmetros fechados e uma resposta sem redirects',
   assert.throws(()=>sourceUrl({source:'almg',date:'2025-02-29'}))
   assert.throws(()=>sourceUrl({source:'speech',owner:'1/../',date,page:1}))
   assert.throws(()=>sourceUrl({source:'pncp',date,page:101}))
-  for(const status of [301,302,307,404,429,503])assert.throws(()=>checkResponse('tcu',status,'application/json','identity',false))
-  assert.throws(()=>checkResponse('tcu',200,'text/html','identity',false))
-  assert.throws(()=>checkResponse('almg',200,'application/pdf','gzip',false))
-  assert.throws(()=>checkResponse('tcu',200,'application/json','identity',true))
+  for(const status of [301,302,307,404,429,503])assert.throws(()=>checkResponse('tcu',status,'application/json','identity'))
+  assert.throws(()=>checkResponse('tcu',200,'text/html','identity'))
+  assert.throws(()=>checkResponse('almg',200,'application/pdf','gzip'))
+  assert.throws(()=>checkResponse('tcu',200,'application/json','identity','invalid'))
+  assert.equal(checkResponse('speech',200,'application/json','identity','30'),30000)
+  assert.throws(()=>checkResponse('speech',429,'application/json','identity','30'))
 })
 
 test('PNCP separa data da publicação de pagamento e omite dados de fornecedor',async()=>{

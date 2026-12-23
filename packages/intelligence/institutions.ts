@@ -29,15 +29,19 @@ export function sourceUrl(value:unknown){
   return url
 }
 
-export function checkResponse(source:SourceQuery['source'],status:number,mime:string,encoding:string,retry:boolean){
-  if(status===429||retry)throw new SearchFailure('throttled')
+export function checkResponse(source:SourceQuery['source'],status:number,mime:string,encoding:string,retry?:string){
+  if(status===429||status!==200&&retry!==undefined)throw new SearchFailure('throttled')
   if(status!==200)throw new SearchFailure('http')
   const expected=source==='almg'?'application/pdf':'application/json'
   if(mime.split(';')[0].trim().toLowerCase()!==expected||encoding!=='identity')throw new SearchFailure('contract')
+  if(retry===undefined)return 0
+  const wait=/^\d+$/.test(retry)?Number(retry)*1000:Math.max(0,Date.parse(retry)-Date.now())
+  if(!Number.isSafeInteger(wait))throw new SearchFailure('throttled')
+  return wait
 }
 
 const limit=(q:SourceQuery)=>q.source==='almg'?2*1024*1024:512*1024
-async function download(q:SourceQuery,signal:AbortSignal){
+async function download(q:SourceQuery,signal:AbortSignal,setWait:(ms:number)=>void){
   const url=sourceUrl(q)
   const addresses=await lookup(url.hostname,{family:4,all:true})
   if(!addresses.length||!addresses.every(x=>allowedAddress(x.address)))throw new SearchFailure('address')
@@ -53,8 +57,8 @@ async function download(q:SourceQuery,signal:AbortSignal){
       let size=0
       res.on('error',reject)
       try{
-        checkResponse(q.source,res.statusCode??0,res.headers['content-type']??'',
-          res.headers['content-encoding']??'identity',res.headers['retry-after']!==undefined)
+        setWait(checkResponse(q.source,res.statusCode??0,res.headers['content-type']??'',
+          res.headers['content-encoding']??'identity',res.headers['retry-after']))
         if(Number(res.headers['content-length'])>limit(q))throw new SearchFailure('bytes')
       }catch(e){reject(e);res.destroy();return}
       res.on('data',(b:Buffer)=>{
@@ -134,12 +138,13 @@ export async function inspectSource(value:unknown,reader=download){
   const query=input.parse(value)
   const signal=AbortSignal.timeout(20000)
   const expired=new Promise<never>((_,reject)=>signal.addEventListener('abort',()=>reject(new SearchFailure('timeout')),{once:true}))
-  const data=await Promise.race([reader(query,signal),expired])
+  let retryAfterMs=0
+  const data=await Promise.race([reader(query,signal,ms=>{retryAfterMs=ms}),expired])
   if(!data.length||data.length>limit(query))throw new SearchFailure('bytes')
   const collectedAt=new Date().toISOString()
   try{
     const projection=project(query,data)
-    return {query,url:sourceUrl(query).href,version:'institutions-v1',sha256:hash(data),bytes:data.length,
+    return {query,retryAfterMs,url:sourceUrl(query).href,version:'institutions-v1',sha256:hash(data),bytes:data.length,
       collectedAt,verifiedAt:new Date().toISOString(),status:'review',publish:false,...projection}
   }catch{throw new SearchFailure('contract')}
 }
