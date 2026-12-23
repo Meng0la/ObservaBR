@@ -158,3 +158,35 @@ test('comparação detecta paginação instável e encerra sem requisitar perfis
   assert.equal(n,2)
  }
 })
+
+test('totais iguais com IDs diferentes preservam página, campo e hash para revisão',async()=>{
+ const {reviewDirectory}=await import('../packages/intelligence/roster.ts')
+ const snapshot=await readRoster(makeReader(101))
+ const pages=Array.from({length:5},(_,n)=>({
+  url:'https://observabr.onrender.com/api/records?kind=politician&page='+(n+1),
+  page:n+1,sha256:'a'.repeat(64),readAt:'2026-12-23T03:00:00.000Z',
+  items:Array.from({length:n===4?1:25},(_,i)=>({kind:'politician',id:String(n*25+i+2),data:{rosterMode:'current'}}))
+ }))
+ const report=reviewDirectory(snapshot,pages)
+ assert.equal(report.census,report.indexed)
+ assert.equal(report.sameIds,false)
+ assert.equal(report.write,false)
+ assert.deepEqual(report.review.map(row=>row.id),['1','102'])
+ const [missing,extra]=report.review
+ assert.deepEqual(missing.indexed,[])
+ assert.deepEqual(extra.official,[])
+ assert.equal(missing.official[0].page,2)
+ assert.equal(missing.official[0].field,'/dados/0/id')
+ assert.equal(missing.official[0].sha256,snapshot.pages[1].sha256)
+ assert.equal(extra.indexed[0].page,5)
+ assert.equal(extra.indexed[0].field,'/items/0/id')
+ assert.equal(extra.indexed[0].url,pages[4].url)
+ assert.equal(JSON.stringify(report).includes('Deputada Teste'),false)
+ pages[4].items[0].id='1'
+ snapshot.pages[0].rows[0].party=null
+ const identical=reviewDirectory(snapshot,pages)
+ assert.equal(identical.sameIds,true)
+ assert.deepEqual(identical.review.map(row=>row.id),['101'])
+ assert.equal(identical.review[0].official.length,1)
+ assert.equal(identical.review[0].indexed.length,1)
+})

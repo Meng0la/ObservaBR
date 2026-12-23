@@ -1,5 +1,5 @@
 import {collectionUsage,configureCollectionBudget,CollectionBudgetExceeded,readCollectionPage} from '../../packages/collectors/camara/index.ts'
-import {compareDirectory,limits,planRoster,readRoster,runRosterBatch} from '../../packages/intelligence/roster.ts'
+import {reviewDirectory,limits,planRoster,readRoster,runRosterBatch} from '../../packages/intelligence/roster.ts'
 import {directoryPages,IndexProvider} from '../../packages/intelligence/search.ts'
 
 async function readSnapshot(){
@@ -25,7 +25,7 @@ async function main(){
    const snapshot=await readRoster(readCollectionPage)
    if(compare){
     const {pages,bytes}=await directoryPages()
-    const report=compareDirectory(snapshot,pages.flatMap(p=>p.items))
+    const report=reviewDirectory(snapshot,pages)
     console.log(JSON.stringify({report,bytes,pages:pages.map(p=>({url:p.url,sha256:p.sha256,readAt:p.readAt})),
      official:snapshot.pages.map(p=>({url:p.url,sha256:p.sha256,readAt:p.readAt}))}))
     return

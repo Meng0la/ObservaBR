@@ -1,5 +1,8 @@
 # Continuidade — ObservaBR
 
+## 23/12/2026 — Revisão do cadastro por campo
+
+A releitura de 08h31 de Brasília confirmou quatro diferenças entre o censo oficial e o índice público. A branch feat/revisao-cadastro acrescenta à CLI referências de cada lado para o revisor. [Resultados e próximos passos](INTELLIGENCE_ROSTER.md). Os novos campos foram exercitados em teste controlado após a consulta. Typecheck e 36 testes de inteligência passaram. Nenhuma modificação remota. Sem migration ou deploy da API. Reverter o commit remove apenas o complemento da CLI e a documentação associada.
 ## 23/12/2026 — Pré-verificação do isolamento de OCR
 
 Em feat/verificacao-isolamento-ocr a imagem verifica as restrições efetivas de Linux antes de abrir a entrada. O [roteiro de homologação](DOCUMENT_PROCESSING.md) usa apenas dados sintéticos. Quatro testes de política e dois de OCR passaram no host, incluindo reconhecimento em português. A execução do ponto de entrada sem isolamento recusou a leitura. A auditoria das dependências npm de produção do OCR não apontou vulnerabilidades conhecidas. Não há Docker ou Podman disponível nesta máquina. Homologação em Linux, limites sob carga e encerramento efetivo continuam pendentes. Nenhum documento externo foi processado. Sem migration ou deploy da aplicação. Para reverter, suspender o uso da imagem e reverter o commit.
