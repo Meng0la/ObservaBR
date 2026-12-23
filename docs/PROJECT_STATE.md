@@ -1,5 +1,11 @@
 # Continuidade — ObservaBR
 
+## 23/12/2026 — Carga inicial do mapa
+
+O Render registrou como live o commit ba7ce8a do PR 53. A raiz e /api/health responderam HTTP 200 e a entrada pública referencia o módulo Conexões. A mudança seguinte é apenas local. Em feat/mapa-sob-demanda, os estilos e a referência do worker acompanham a importação dinâmica de MapLibre. O CSS inicial passou de 107.589 para 36.251 bytes e o JS inicial de 66.959 para 67.045 bytes no mesmo ambiente. Com gzip local, os dois somados passaram de 43.042 para 33.012 bytes. O JS do mapa e seu worker continuam com mais de 500 kB cada. O Vite mantém o alerta. O custo foi adiado até o pedido dos indicadores.
+
+Build, typecheck, seis testes em Chrome e auditoria npm de produção passaram. Os testes verificam que os estilos não estão presentes na abertura, que o mapa recebe estilos e worker depois do clique e que o console fica sem erros. Próximo passo em homologação é medir o primeiro uso em celular com rede limitada. Sem alteração de API, dependência ou migration. Após revisão, publicar o frontend junto da nova pasta de assets. Para voltar, restaurar o build anterior completo.
+
 ## 23/12/2026 — Conexões por perguntas
 
 Branch local feat/conexoes-legiveis sobre 968a4b2, que já contém o PR 52. A aba Conexões substitui os pontos sobrepostos por três caminhos legíveis de despesas, votos e propostas. [Comportamento e critérios](DESIGN_SYSTEM.md#conexões-no-perfil--23122026). Cada categoria consulta a própria página e mantém o acesso às fontes. O custo da abertura passa de uma para três consultas limitadas de registros, sem nova consulta ao trocar de assunto ou tema. Não houve alteração de banco, contrato de API, dependências ou deploy. Reverter o commit de interface para restaurar o desenho anterior.
