@@ -1,5 +1,9 @@
 # Continuidade — ObservaBR
 
+## 23/12/2026 — Pré-verificação do isolamento de OCR
+
+Em feat/verificacao-isolamento-ocr a imagem verifica as restrições efetivas de Linux antes de abrir a entrada. O [roteiro de homologação](DOCUMENT_PROCESSING.md) usa apenas dados sintéticos. Quatro testes de política e dois de OCR passaram no host, incluindo reconhecimento em português. A execução do ponto de entrada sem isolamento recusou a leitura. A auditoria das dependências npm de produção do OCR não apontou vulnerabilidades conhecidas. Não há Docker ou Podman disponível nesta máquina. Homologação em Linux, limites sob carga e encerramento efetivo continuam pendentes. Nenhum documento externo foi processado. Sem migration ou deploy da aplicação. Para reverter, suspender o uso da imagem e reverter o commit.
+
 ## 23/12/2026 — Conexões por perguntas
 
 Branch local feat/conexoes-legiveis sobre 968a4b2, que já contém o PR 52. A aba Conexões substitui os pontos sobrepostos por três caminhos legíveis de despesas, votos e propostas. [Comportamento e critérios](DESIGN_SYSTEM.md#conexões-no-perfil--23122026). Cada categoria consulta a própria página e mantém o acesso às fontes. O custo da abertura passa de uma para três consultas limitadas de registros, sem nova consulta ao trocar de assunto ou tema. Não houve alteração de banco, contrato de API, dependências ou deploy. Reverter o commit de interface para restaurar o desenho anterior.
