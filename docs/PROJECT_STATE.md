@@ -3,6 +3,13 @@
 ## 23/12/2026 — Preparação do teste com cidadãos
 
 [Roteiro e ficha de observação](TESTE_CIDADAO.md) para perfil, despesas, fonte, votação e filtro vazio. Os caminhos e controles foram conferidos com a implementação de Conexões. Nenhum participante foi contatado e não há resultados de uso humano. Próximo passo é uma rodada voluntária com consentimento. Alteração apenas documental, sem migration ou deploy. Para desfazer, reverter o commit do roteiro.
+## 23/12/2026 — Universidade ObservaBR, Aula 02
+
+Continuidade documental após integração da Aula 01 (PR 59). [Aula 02 — APIs governamentais e HTTP](universidade-observabr/aula-02-apis-http.md), referência 9cb6927. Conteúdo gradual sobre rede, HTTP/TLS, JSON, contratos, paginação, coletor, API pública, segurança, cinco laboratórios delimitados e 24 questões comentadas. Índice atualizado; módulos 03–15 planejados. Sem alteração de código, dependências, migrations, workflows ou produção. Verificações documentais de estrutura e referências; suíte de aplicação e experimentos de rede não executados nesta edição. Reversão por PR documental. Próximo checkpoint: revisão da Aula 02 antes de escrever a Aula 03.
+
+## 23/12/2026 — Universidade ObservaBR, aula inicial
+
+Entrega documental em branch independente baseada em ba7ce8a9: [grade de 15 aulas](universidade-observabr/README.md) e [Aula 01 — Arquitetura completa](universidade-observabr/aula-01-arquitetura.md). Conteúdo para iniciantes com analogias, explicações técnicas, referências ao código, fluxos, laboratório somente leitura e autoavaliação. As demais aulas permanecem planejadas até revisão pedagógica. Sem alterações de código, dependências, migrations, workflows ou deploy. Verificações de conteúdo e referências são documentais; suíte de aplicação não executada nesta edição. Reversão por PR revertendo o commit documental. Próximo checkpoint: aprovação da clareza da Aula 01 pelo mantenedor.
 
 ## 23/12/2026 — Conexões por perguntas
 
