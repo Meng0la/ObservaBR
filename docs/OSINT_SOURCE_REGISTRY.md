@@ -1,6 +1,6 @@
 # Registro de fontes, decisões de uso e custo
 
-Revisão documental de 22/12/2026. Consultar as referências antes de ativar cada fonte. A lista de instituições em packages/intelligence/discovery.ts não é uma lista de destinos de rede. O único provedor ligado ao novo piloto é o índice público do ObservaBR. Ver [protocolo e medições](INTELLIGENCE_PILOT.md).
+Revisão documental de 22/12/2026. Consultar as referências antes de ativar cada fonte. A lista de instituições em packages/intelligence/discovery.ts não é uma lista de destinos de rede. O piloto de busca usa o índice público do ObservaBR. O monitor local de discursos tem limites próprios e consulta a Câmara. Ver [protocolo e medições](INTELLIGENCE_PILOT.md).
 
 ## Contratos e admissão
 
@@ -16,7 +16,9 @@ Revisão documental de 22/12/2026. Consultar as referências antes de ativar cad
 | [Querido Diário](https://queridodiario.ok.org.br/) e SAPL | Município, identificador da publicação e instância | Depende de termos e cobertura locais, sem generalização nacional. |
 | [IBGE](https://servicodados.ibge.gov.br/api/docs/) | Código e edição da divisão territorial | Apenas contexto da malha já existente. |
 | [DataJud](https://datajud-wiki.cnj.jus.br/api-publica/), STF, STJ, TJs e Ministérios Públicos | Somente metadados permitidos | Bloqueados para atribuição nominal e publicação automática. Não presumir partes no DataJud. Revisão jurídica e institucional específica. |
-| Assembleias, imprensa, redes, discursos e canais oficiais | ID institucional, autor, URL, data e versão | Sem captura. Avaliar separadamente os direitos de reprodução, atribuição e retirada de cada plataforma. |
+| Discursos da Câmara | ID de deputado e data, página e hash da fonte | [Monitor local experimental](INTELLIGENCE_MONITOR.md). Sem rotina permanente, transcrição armazenada ou publicação. |
+| Redes sociais | Plataforma, ID estável da conta e ID da publicação | Nenhuma plataforma admitida. [Critérios para um piloto](INTELLIGENCE_MONITOR.md#avaliação-de-uma-rede-social). Sem requisições ou agendamento. |
+| Assembleias, imprensa e outros canais oficiais | ID institucional, autor, URL, data e versão | Sem captura automática. Avaliar separadamente os direitos de reprodução, atribuição e retirada de cada fonte. |
 
 Para toda fonte candidata a cadência é desativada, orçamento de rede zero, sem retenção, sem exibição e sem fallback. Antes de ativar, registrar titular, base de acesso, licença e prazo de retenção, exemplo sanitizado, esquema, ID, versão, cota, timeout, MIME, regra de atualização e retirada. Testar contrato, falha, respostas truncadas e duplicação em isolamento. Decisão pendente quando faltar qualquer evidência. RSS e sitemaps são pistas, sem autorização implícita. Não consultar serviços por URLs recebidas de usuários.
 

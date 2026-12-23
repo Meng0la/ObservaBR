@@ -1,5 +1,8 @@
 # Continuidade — ObservaBR
 
+## 23/12/2026 — Escopo do monitor de manifestações
+
+O [registro de fontes](OSINT_SOURCE_REGISTRY.md) agora distingue os discursos oficiais das redes sociais. A [ficha para avaliar uma plataforma](INTELLIGENCE_MONITOR.md#avaliação-de-uma-rede-social) é planejamento. Conferência do código da CLI e dos testes do monitor. Nenhuma rede autorizada ou consultada, conta vinculada, tarefa agendada ou manifestação publicada. Próxima etapa é verificar uma conta institucional e o contrato da respectiva API. Sem mudança de código, migration ou deploy. Para desfazer, reverter a revisão documental.
 ## 23/12/2026 — Preparação do teste com cidadãos
 
 [Roteiro e ficha de observação](TESTE_CIDADAO.md) para perfil, despesas, fonte, votação e filtro vazio. Os caminhos e controles foram conferidos com a implementação de Conexões. Nenhum participante foi contatado e não há resultados de uso humano. Próximo passo é uma rodada voluntária com consentimento. Alteração apenas documental, sem migration ou deploy. Para desfazer, reverter o commit do roteiro.

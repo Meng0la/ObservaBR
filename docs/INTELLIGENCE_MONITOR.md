@@ -19,3 +19,20 @@ Cada alteração requer conferência do texto, das referências de autoria, do t
 ## Ensaio de 23/12/2026
 
 A execução inicial acusou limite. A Câmara também fornecia Retry-After de 30 segundos em respostas válidas HTTP 200. O coletor passou a distinguir a espera para a próxima consulta de uma recusa. Um novo ensaio de contrato, respeitado o intervalo, leu quatro discursos do ID 204534 em 04/11/2025. O monitor em SQLite de memória registrou quatro versões e nenhuma duplicata ao reprocessar os mesmos bytes. SHA-256 da página 0093b09c1412c1b6142c7f4deaba924b90bca1763cf69525315f1f1498ee3475. Sem publicação. O relógio da execução de múltiplos ciclos e a mudança de dia foram simulados nos testes. Não foi mantido processo de monitoramento nem instalado cron.
+
+## Avaliação de uma rede social
+
+**Planejamento em 23/12/2026.** Nenhuma rede admitida. A CLI de discursos não aceita URLs de contas. O modo watch acompanha exclusivamente discursos da Câmara em ciclos limitados. Se a API oficial de uma rede estiver indisponível ou depender de serviço pago, interromper o piloto. Não substituir a API por raspagem de páginas ou consulta a perfis parecidos.
+
+Para o primeiro ensaio, registrar uma única conta institucional e uma única plataforma. Manter o acesso desativado enquanto faltar um item da ficha.
+
+| Evidência a conferir | Condição para avançar |
+|---|---|
+| Identidade | Um canal institucional identifica a conta. Conferir o ID estável na plataforma, a data e a vigência do vínculo. Distinguir conta do gabinete, do órgão e da pessoa. |
+| Uso autorizado | Documentar API oficial, versão, termos aplicáveis, atribuição, retenção, exclusão e custo permitido. Registrar quem revisou e quando. Segredos ficam fora da ficha. |
+| Escopo | Incluir apenas publicações próprias permitidas. Excluir mensagens privadas, dados de seguidores, comentários e perfis de terceiros. Separar republicações e citações de falas do titular. |
+| Limites de acesso | Homologar domínio e caminho, esquema, tipo de conteúdo, bytes, timeout, páginas e frequência. Parar em bloqueio, redirecionamento não autorizado, quota ou contrato inesperado. |
+| Revisão | Testar offline duplicata, edição, retirada, troca de titular, homônimo, falha temporária e resposta parcial. Uma falha de leitura não comprova retirada. |
+| Saída | Guardar apenas os metadados autorizados com origem, identificador, campo, hash, versão e datas distintas. Revisar a autoria antes de qualquer exibição e aplicar as regras de retirada. |
+
+Uma ficha completa permite avaliar um ensaio limitado. A ativação de coleta permanente e a publicação são decisões separadas. Para interromper, suspender o coletor da plataforma sem afetar a leitura de discursos e aplicar a política de retenção aprovada.
