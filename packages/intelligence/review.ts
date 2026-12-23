@@ -21,10 +21,11 @@ type Decision=z.infer<typeof decision>
 type Event=Decision&{actor:string,at:string,sequence:number}
 const digest=(value:string)=>createHash('sha256').update(value).digest('hex')
 
-function privatePath(){
+export function privatePath(name:'reviews.sqlite'|'speeches.sqlite'='reviews.sqlite'){
+ if(name!=='reviews.sqlite'&&name!=='speeches.sqlite')throw Error('invalid_storage')
  const root=fileURLToPath(new URL('../../.tools',import.meta.url))
  const directory=join(root,'intelligence')
- const file=join(directory,'reviews.sqlite')
+ const file=join(directory,name)
  for(const dir of [root,directory]){
   if(!existsSync(dir))mkdirSync(dir,{mode:0o700})
   const info=lstatSync(dir)
