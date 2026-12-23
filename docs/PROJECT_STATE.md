@@ -3,6 +3,13 @@
 ## 23/12/2026 — Escopo do monitor de manifestações
 
 O [registro de fontes](OSINT_SOURCE_REGISTRY.md) agora distingue os discursos oficiais das redes sociais. A [ficha para avaliar uma plataforma](INTELLIGENCE_MONITOR.md#avaliação-de-uma-rede-social) é planejamento. Conferência do código da CLI e dos testes do monitor. Nenhuma rede autorizada ou consultada, conta vinculada, tarefa agendada ou manifestação publicada. Próxima etapa é verificar uma conta institucional e o contrato da respectiva API. Sem mudança de código, migration ou deploy. Para desfazer, reverter a revisão documental.
+## 23/12/2026 — Universidade ObservaBR, Aula 02
+
+Continuidade documental após integração da Aula 01 (PR 59). [Aula 02 — APIs governamentais e HTTP](universidade-observabr/aula-02-apis-http.md), referência 9cb6927. Conteúdo gradual sobre rede, HTTP/TLS, JSON, contratos, paginação, coletor, API pública, segurança, cinco laboratórios delimitados e 24 questões comentadas. Índice atualizado; módulos 03–15 planejados. Sem alteração de código, dependências, migrations, workflows ou produção. Verificações documentais de estrutura e referências; suíte de aplicação e experimentos de rede não executados nesta edição. Reversão por PR documental. Próximo checkpoint: revisão da Aula 02 antes de escrever a Aula 03.
+
+## 23/12/2026 — Universidade ObservaBR, aula inicial
+
+Entrega documental em branch independente baseada em ba7ce8a9: [grade de 15 aulas](universidade-observabr/README.md) e [Aula 01 — Arquitetura completa](universidade-observabr/aula-01-arquitetura.md). Conteúdo para iniciantes com analogias, explicações técnicas, referências ao código, fluxos, laboratório somente leitura e autoavaliação. As demais aulas permanecem planejadas até revisão pedagógica. Sem alterações de código, dependências, migrations, workflows ou deploy. Verificações de conteúdo e referências são documentais; suíte de aplicação não executada nesta edição. Reversão por PR revertendo o commit documental. Próximo checkpoint: aprovação da clareza da Aula 01 pelo mantenedor.
 
 ## 23/12/2026 — Conexões por perguntas
 
