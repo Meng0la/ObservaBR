@@ -1,5 +1,9 @@
 # Engenharia de dados — validação em andamento
 
+## 23/12/2026 — Ensaio nacional restrito ao cadastro
+
+[Conferência dos IDs e carga local](INTELLIGENCE_ROSTER.md). 513 registros do diretório oficial voltaram pela API em 21 páginas após processamento pelo Scout e gravação em base isolada. Em produção foram observados 515 IDs, com 512 em comum, um apenas no censo e três apenas no índice. Conferir datas e origem antes de eventual atualização. Não alterar filiação por inferência. [Fontes](INTELLIGENCE_SOURCES.md) e [discursos](INTELLIGENCE_MONITOR.md) ficaram em revisão privada. [Relatório conjunto](INTELLIGENCE_VALIDATION_2.md). Sem conciliação financeira, alteração remota, agendamento ou coleta massiva.
+
 ## 22/12/2026 — Intelligence 2.0, testes locais e leitura limitada
 
 [Protocolo e medições](INTELLIGENCE_PILOT.md). Uma página do diretório e duas por pessoa no índice já publicado. Foram 21 GET, 236.302 bytes, 163 associações de proposição e 114 registros nominais. A identidade é a do índice, sem verificação independente dos originais. Não houve gravação do catálogo real nem expansão do histórico. O catálogo temporário de teste separa documento, vínculo e revisão. O ensaio local cobre colisões, quarentena, versão concorrente, revisão repetida e divergência de partido por período.

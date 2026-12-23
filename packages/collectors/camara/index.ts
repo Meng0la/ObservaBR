@@ -237,7 +237,7 @@ export class CollectionBudgetExceeded extends Error {
     this.lastFailure = lastFailure
   }
 }
-type BudgetConfig={deadline:number,maxRequests:number,maxBytes:number,attemptTimeoutMs?:readonly [number,number,number]}
+type BudgetConfig={honorSuccessDelay?:boolean,deadline:number,maxRequests:number,maxBytes:number,attemptTimeoutMs?:readonly [number,number,number]}
 let budget:(BudgetConfig&{requests:number,bytes:number})|undefined
 export function configureCollectionBudget(config?:BudgetConfig) {
   budget=config?{...config,requests:0,bytes:0}:undefined
@@ -293,6 +293,12 @@ async function download(url: URL, timeoutMs: number, lastFailure?: AttemptFailur
       }
     }, res => {
       const status = res.statusCode ?? 0
+      if(status===200&&budget?.honorSuccessDelay&&res.headers['retry-after']!==undefined){
+        const hint=res.headers['retry-after']
+        const until=/^\d+$/.test(hint)?Date.now()+Number(hint)*1000:Date.parse(hint)
+        if(!Number.isFinite(until)){reject(new Error('Intervalo inválido'));res.destroy();return}
+        nextSlot=Math.max(nextSlot,until)
+      }
       if (status !== 200) {
         const hint = res.headers['retry-after'] ?? '0'
         const wait = /^\d+$/.test(hint) ? Number(hint) * 1000 : Math.max(0, Date.parse(hint) - Date.now()) || 0

@@ -35,3 +35,18 @@ sh scripts/documents/isolated.sh application/pdf 'Nome institucional' < exemplo-
 ```
 
 Os quatro testes locais cobriram texto, PDF digital gerado com camada textual, recusas e roteamento simulado ao OCR. Nesta máquina não havia runtime de contêiner e Tesseract operacional. Antes de admitir arquivos externos, conferir isolamento efetivo, encerramento dos filhos em falha, limites sob expansão, revisão de licenças, OCR real de páginas rotuladas, erros por página e destino da quarentena. Não há aprovação para documentos externos ou implantação. Para reverter, suspender o invólucro e remover sua referência na revisão de código. A aplicação principal independe da imagem.
+
+## Complemento local posterior ao PR 51 · OCR em português
+
+A alternativa scan-por-v1 renderiza cada página com PDF.js e executa Tesseract em WebAssembly com dados por instalados localmente. A distribuição, o motor, o canvas e o idioma têm versões e integridade no lockfile de scripts/documents/ocr. Nenhuma dependência foi adicionada ao servidor web. A entrada é um PDF em stdin e um termo literal. A saída privada contém hash original, página, contagem de caracteres, confiança do motor e trechos para revisão. Confiança não mede identidade ou veracidade. Sem publicação ou busca de arquivo por URL.
+
+```sh
+npm ci --ignore-scripts --prefix scripts/documents/ocr
+node --test tests/ocr.test.mjs
+docker build -t observabr-ocr:local scripts/documents/ocr
+sh scripts/documents/ocr/isolated.sh 'Nome institucional' < autorizado.pdf
+```
+
+O teste sintético renderizou um PDF sem camada textual e reconheceu Documento Oficial e Educação Pública com o motor real. Rejeições por corrupção e excesso de tamanho foram verificadas. A auditoria npm do pacote isolado retornou zero vulnerabilidades conhecidas. O caminho Python anterior é independente. Não se testou o contêiner neste Windows sem Docker ou WSL. Os dois últimos comandos requerem homologação em Linux com dados sintéticos antes de originais externos. O processo Node sozinho não limita memória nativa e o prazo interno depende do event loop. Exigir limite externo e tratar saída ausente, ambígua ou inválida como quarentena.
+
+Limites operacionais de 2 MiB, 5 páginas, 12 milhões de pixels por imagem no decodificador, 2100 px no maior eixo de saída, 200 mil caracteres e 50 correspondências. Uma imagem ignorada, documento vazio ou resultado sem trecho não prova ausência de ocorrência. Conferir o original e revisar licença antes do uso. Sem cadastro automático, serviço pago ou migration. Reverter retirando o comando e sua imagem.

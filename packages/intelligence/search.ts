@@ -156,3 +156,33 @@ export class IndexProvider implements SearchProvider {
   }finally{this.#busy=false}
  }
 }
+
+// Separate read budget for comparing institutional IDs. No individual profile fetches.
+export async function directoryPages(transport:Transport=readIndex,pause=(ms:number)=>sleep(ms)){
+ const pages=[]
+ let bytes=0,total:number|undefined
+ const deadline=Date.now()+90000
+ for(let n=1;n<=24;n++){
+  if(n>1)await pause(1000)
+  const url=indexUrl({kind:'politician'})
+  url.searchParams.set('page',String(n))
+  const remaining=deadline-Date.now()
+  if(remaining<=0)throw new SearchFailure('timeout')
+  const signal=AbortSignal.timeout(Math.min(remaining,15000))
+  let size=0
+  const timeout=new Promise<never>((_,reject)=>signal.addEventListener('abort',()=>reject(new SearchFailure('timeout')),{once:true}))
+  const raw=await Promise.race([transport(url,signal,chunk=>{
+    size+=chunk
+    bytes+=chunk
+    if(size>128*1024||bytes>1024*1024)throw new SearchFailure('bytes')
+  }),timeout])
+  if(raw.length!==size)throw new SearchFailure('contract')
+  const result=envelope.extend({page:z.literal(n),total:z.number().int().min(1).max(600)})
+    .parse(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw)))
+  total??=result.total
+  if(result.total!==total||result.items.length!==Math.min(25,total-25*(n-1)))throw new SearchFailure('contract')
+  pages.push({...result,url:url.href,sha256:createHash('sha256').update(raw).digest('hex'),readAt:new Date().toISOString()})
+  if(n*25>=total)return {pages,bytes}
+ }
+ throw new SearchFailure('budget')
+}

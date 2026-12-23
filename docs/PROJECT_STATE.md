@@ -1,5 +1,11 @@
 # Continuidade — ObservaBR
 
+## 23/12/2026 — Primeira versão pública e segunda integração local
+
+[Resultado, validações e limites](INTELLIGENCE_VALIDATION_2.md). PR 51 integrado na main ef9b057, três verificações do GitHub com sucesso e Render live. Somente a primeira versão foi enviada. A branch local feat/intelligence-validation contém o censo de 513 cadastros, extrator OCR em português, conectores institucionais e acompanhamento de discursos. A API local devolveu os 513 IDs importados. A leitura publicada tinha 515 IDs e 512 em comum com o censo. Não ajustar por truncamento ou exclusão.
+
+155 testes Node aprovados e dois ignorados, build, typecheck, navegador, OCR, extração e auditorias aprovados no escopo descrito. Sem nova migration. Próximo checkpoint é a revisão da divergência cadastral e do isolamento do OCR antes de ampliar o uso. Nenhuma alteração posterior ao PR 51 foi publicada.
+
 ## 22/12/2026 — Intelligence 2.0, integração local após a auditoria
 
 Branch feat/intelligence-2 sobre 0e72d5f. [Relatório de validação, inventário por commit e reversão](INTELLIGENCE_TEST_REPORT.md). A navegação por intenção, escolha da identidade, acervo, linha do tempo, grafo, triagem de despesas, comparação, coleções e resposta financeira parcial usam o índice existente. A API local acrescenta topic e proposalObjectId. Publicar somente após revisão, com API compatível antes da interface ou juntas. Sem nova migration, push, merge, deploy ou alteração de produção.

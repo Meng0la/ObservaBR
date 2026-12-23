@@ -1,5 +1,9 @@
 # Roteiro de implementação
 
+## 23/12/2026 — Próxima decisão operacional
+
+A primeira versão está publicada. O [ensaio dos complementos](INTELLIGENCE_VALIDATION_2.md) cobre o cadastro atual, OCR e leituras institucionais. Revisar divergências por ID antes de atualizar o índice. Medir OCR em isolamento, adjudicar a amostra documental e confirmar licença e retenção antes de distribuir documentos ou ampliar monitoramento.
+
 ## Posição após a integração local de 22/12/2026
 
 [Resultados e pendências das fases 0 a 9](INTELLIGENCE_TEST_REPORT.md). Antes de ampliar, revisar vínculos com evidência independente, estabelecer denominadores, homologar processamento isolado e conferir licenças e quotas por fonte. As ferramentas locais disponíveis não alteram o estado de aprovação das fases. A agenda geral, a conciliação e a publicação continuam com decisões operacionais separadas.

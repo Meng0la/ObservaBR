@@ -1,6 +1,6 @@
 # ObservaBR
 
-O trabalho local de [ObservaBR Intelligence 2.0](docs/INTELLIGENCE_TEST_REPORT.md) tem validação e limites próprios. Consulte o [piloto de leitura](docs/INTELLIGENCE_PILOT.md) antes de operar as ferramentas privadas. A versão publicada abaixo é anterior a essa integração.
+A [primeira versão de Intelligence 2.0](docs/INTELLIGENCE_TEST_REPORT.md) foi publicada no PR 51. Os [complementos de cadastro, fontes, OCR e monitoramento](docs/INTELLIGENCE_VALIDATION_2.md) estão em validação local. Consulte o [piloto de leitura](docs/INTELLIGENCE_PILOT.md) antes de operar as ferramentas privadas.
 
 Plataforma independente e apartidária para consulta de dados públicos com evidências. Versão 0.1.0 em desenvolvimento, com interface validada e enriquecimento legislativo inicial. O índice implementado usa dados da Câmara dos Deputados.
 
