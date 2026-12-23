@@ -1,5 +1,9 @@
 # Continuidade — ObservaBR
 
+## 23/12/2026 — Revisão do cadastro por campo
+
+A releitura de 08h31 de Brasília confirmou quatro diferenças entre o censo oficial e o índice público. A branch feat/revisao-cadastro acrescenta à CLI referências de cada lado para o revisor. [Resultados e próximos passos](INTELLIGENCE_ROSTER.md). Os novos campos foram exercitados em teste controlado após a consulta. Typecheck e 36 testes de inteligência passaram. Nenhuma modificação remota. Sem migration ou deploy da API. Reverter o commit remove apenas o complemento da CLI e a documentação associada.
+
 ## 23/12/2026 — Conexões por perguntas
 
 Branch local feat/conexoes-legiveis sobre 968a4b2, que já contém o PR 52. A aba Conexões substitui os pontos sobrepostos por três caminhos legíveis de despesas, votos e propostas. [Comportamento e critérios](DESIGN_SYSTEM.md#conexões-no-perfil--23122026). Cada categoria consulta a própria página e mantém o acesso às fontes. O custo da abertura passa de uma para três consultas limitadas de registros, sem nova consulta ao trocar de assunto ou tema. Não houve alteração de banco, contrato de API, dependências ou deploy. Reverter o commit de interface para restaurar o desenho anterior.

@@ -324,3 +324,7 @@ financeira. Começar por um perfil e validar listagem, detalhe e retorno ao
 Supabase em indisponibilidade do R2, sem tratar ausência no arquivo parcial
 como ausência de despesa. Não ativar leitura direta do navegador, não
 expor credenciais, não reativar a escrita antiga e não excluir dados.
+
+## Conferência cadastral em 23/12/2026 às 08h31 de Brasília
+
+[Relatório e contrato de revisão](INTELLIGENCE_ROSTER.md). A leitura limitada confirmou 513 IDs na Câmara e 515 no índice, com 512 comuns. A conferência antecedeu a extensão local da saída da CLI. A suíte de inteligência passou em 36 testes, incluindo referências por campo numa divergência com totais idênticos. Typecheck aprovado. Sem alteração em dados, schema, seed ou cron. Próxima etapa é a revisão institucional dos quatro IDs antes de eventual correção.
