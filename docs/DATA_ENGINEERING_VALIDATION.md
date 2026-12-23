@@ -1,5 +1,9 @@
 # Engenharia de dados — validação em andamento
 
+## 23/12/2026 — Coleta institucional privada no R2
+
+[Contrato da etapa](R2_INSTITUTIONAL_COLLECTION.md). Quatro tipos institucionais, bytes oficiais e projeção em objetos privados, manifesto com confirmação condicional, orçamento e checkpoint separados do financeiro. Testes simulados de retomada/falhas e segregação aprovados; consulta à fonte real não confirmada por EAI_AGAIN no ambiente local. Sem escrita remota, deploy, alteração de agenda ou publicação de registros.
+
 ## 23/12/2026 — Ensaio nacional restrito ao cadastro
 
 [Conferência dos IDs e carga local](INTELLIGENCE_ROSTER.md). 513 registros do diretório oficial voltaram pela API em 21 páginas após processamento pelo Scout e gravação em base isolada. Em produção foram observados 515 IDs, com 512 em comum, um apenas no censo e três apenas no índice. Conferir datas e origem antes de eventual atualização. Não alterar filiação por inferência. [Fontes](INTELLIGENCE_SOURCES.md) e [discursos](INTELLIGENCE_MONITOR.md) ficaram em revisão privada. [Relatório conjunto](INTELLIGENCE_VALIDATION_2.md). Sem conciliação financeira, alteração remota, agendamento ou coleta massiva.

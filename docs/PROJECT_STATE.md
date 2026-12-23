@@ -1,5 +1,9 @@
 # Continuidade — ObservaBR
 
+## 23/12/2026 — Coleta institucional privada R2 em revisão
+
+Branch feat/coleta-institucional-r2 sobre 549e0cb. [Contrato, limites, testes e reversão](R2_INSTITUTIONAL_COLLECTION.md): coleta privada dos tipos cadastro, proposições, votações e nominais com fila própria, manifesto e ETag; sem alteração no financeiro ou no Supabase. O novo workflow tem gate de cron desligado por padrão. Próximos passos: CI, revisão, piloto real privado e depois catálogo/leitura pública. O ensaio de amostra oficial local foi inconclusivo por DNS.
+
 ## 23/12/2026 — Despesas automáticas depois da coleta no R2
 
 Branch feat/despesas-r2-automaticas sobre o PR 61. [Procedimento de leitura, limites e rollback](R2_EXPENSE_API.md) e [contrato do cursor](R2_INGEST_MANIFEST.md). A prévia real identificou 459 adições possíveis. O job de R2 já agendado confirma os manifestos sem alterar o cron. A API consulta as confirmações em segundo plano e troca a versão após validação, sem aprovação humana por rodada.

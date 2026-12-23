@@ -62,8 +62,13 @@ export function r2PageWriter(env:NodeJS.ProcessEnv=process.env):(file:Pick<Artif
  })
 }
 
-const cursorKey='control/expense-r2-only-v1.json'
 export function r2ExpenseCheckpoint(env:NodeJS.ProcessEnv=process.env){
+ return r2Checkpoint('control/expense-r2-only-v1.json',env)
+}
+export function r2InstitutionalCheckpoint(env:NodeJS.ProcessEnv=process.env){
+ return r2Checkpoint('control/institutional-r2-only-v1.json',env)
+}
+function r2Checkpoint(cursorKey:string,env:NodeJS.ProcessEnv){
  return {
   read:()=>withR2(env,cursorKey,async({aws,recovered})=>{
    try{
