@@ -101,6 +101,7 @@ jobs:
       - run: npm ci --omit=dev --no-audit --no-fund
       - name: Coletar despesas novas diretamente no R2 privado
         env:
+          OBSERVABR_R2_MANIFEST_ENABLED: 'true'
           R2_ENDPOINT: ${{ vars.R2_ENDPOINT }}
           R2_BUCKET: ${{ vars.R2_BUCKET }}
           AWS_DEFAULT_REGION: ${{ vars.R2_REGION }}

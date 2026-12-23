@@ -1,5 +1,6 @@
 """Offline contract tests. No AWS SDK or remote access required."""
 import io
+import json
 import sys
 import unittest
 from types import SimpleNamespace
@@ -53,6 +54,41 @@ class Ingest(unittest.TestCase):
         for invalid in [keys[:-1], [keys[0]]*8, ['../wrong']+keys[1:]]:
             with self.assertRaises(ValueError):
                 reader.read_pages(client,'test',invalid,self.fail)
+
+    def test_checkpoint_is_authoritative_and_resumable(self):
+        checkpoint = 'control/expense-r2-only-v1.json'
+        revision = '7adbc64b-eef8-416d-8c8a-36537f512dcb'
+        path = 'control/expense-ingest-v1/' + revision + '.json'
+        manifest = dict(kind='expense_ingest', revision=revision, version=1,
+                        entries=[dict(filename=keys[0], pageSha256=sha256(raw).hexdigest(), bytes=len(raw))])
+        objects = {path:json.dumps(manifest).encode(), keys[0]:raw}
+        ref = dict(revision=revision, sha256=sha256(objects[path]).hexdigest())
+        guarded = []
+        class Reader:
+            def get_object(self, Bucket, Key):
+                assert Bucket == 'test' and Key == guarded[-1]
+                payload = objects[Key]
+                return dict(Body=io.BytesIO(payload), ContentLength=len(payload), LastModified=stamp,
+                            ResponseMetadata=dict(HTTPStatusCode=200))
+        def poll(offset=0, prefix=''):
+            return reader.updates(Reader(), 'test', guarded.append, offset, prefix)
+        objects[checkpoint] = b'{"version":1}'
+        self.assertEqual(poll()['groups'], [])
+        self.assertEqual(guarded, [checkpoint])
+        objects[checkpoint] = json.dumps(dict(version=1,publications=[ref])).encode()
+        first = poll()
+        self.assertEqual(guarded[-3:], [checkpoint,path,keys[0]])
+        self.assertEqual(first['groups'][0]['manifest'], manifest)
+        self.assertEqual(poll(1,first['prefix'])['groups'], [])
+        self.assertEqual(guarded[-1],checkpoint)
+        with self.assertRaises(ValueError):
+            poll(1, '0'*64)
+        objects[path] += b' '
+        with self.assertRaises(ValueError):
+            poll()
+        objects[checkpoint] = b'{"version":1}'
+        with self.assertRaises(ValueError):
+            poll(1,first['prefix'])
 
     def test_list_guard(self):
         endpoint = 'https://example.invalid/bucket'
