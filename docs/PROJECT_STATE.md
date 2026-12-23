@@ -1,5 +1,9 @@
 # Continuidade — ObservaBR
 
+## 23/12/2026 — Preparação do teste com cidadãos
+
+[Roteiro e ficha de observação](TESTE_CIDADAO.md) para perfil, despesas, fonte, votação e filtro vazio. Os caminhos e controles foram conferidos com a implementação de Conexões. Nenhum participante foi contatado e não há resultados de uso humano. Próximo passo é uma rodada voluntária com consentimento. Alteração apenas documental, sem migration ou deploy. Para desfazer, reverter o commit do roteiro.
+
 ## 23/12/2026 — Conexões por perguntas
 
 Branch local feat/conexoes-legiveis sobre 968a4b2, que já contém o PR 52. A aba Conexões substitui os pontos sobrepostos por três caminhos legíveis de despesas, votos e propostas. [Comportamento e critérios](DESIGN_SYSTEM.md#conexões-no-perfil--23122026). Cada categoria consulta a própria página e mantém o acesso às fontes. O custo da abertura passa de uma para três consultas limitadas de registros, sem nova consulta ao trocar de assunto ou tema. Não houve alteração de banco, contrato de API, dependências ou deploy. Reverter o commit de interface para restaurar o desenho anterior.
