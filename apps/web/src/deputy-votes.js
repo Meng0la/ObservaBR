@@ -23,7 +23,7 @@ export function ballotGuide(){
     el('p',{class:'coverage-note'},'A lista cobre os votos nominais indexados. A ausência de registro neste painel não comprova ausência do deputado na sessão.'))
 }
 
-function objectExplanation(object){
+export function objectExplanation(object){
   const label=object?.trim()||''
   if(/^requerimento de urgência\b/iu.test(label))return 'A decisão é sobre dar prioridade à tramitação da matéria.'
   if(/^requerimento\b/iu.test(label))return 'A decisão é sobre o pedido formal descrito pela Câmara.'
@@ -33,7 +33,7 @@ function objectExplanation(object){
   if(/^parecer\b/iu.test(label))return 'A decisão é sobre a manifestação apresentada à comissão ou ao Plenário.'
 }
 
-function citedObject(result){
+export function citedObject(result){
   const match=result?.match(/^(?:aprovad[oa]s?|rejeitad[oa]s?)\s+(?:(?:o|a|os|as)\s+)?((?:requerimento|substitutivo|parecer|projeto de lei|emendas?|destaques?|redação final|medida provisória)\b.*)/iu)
   if(!match)return null
   // Keep the explicitly named subject of the official result and omit the tally.

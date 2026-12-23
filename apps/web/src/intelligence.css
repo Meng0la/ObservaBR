@@ -13,7 +13,6 @@
 .intel-list .timeline-event {border-left:2px solid var(--accent);padding-left:1.25rem}
 .timeline-event .eyebrow {position:relative}
 .timeline-event .eyebrow:before {content:'';width:.6rem;height:.6rem;background:var(--brand);border:2px solid var(--bg);position:absolute;left:-1.73rem;top:.1rem;border-radius:50%}
-.intel-graph {height:clamp(20rem,50vh,36rem);background:var(--panel);max-width:100%;overflow:hidden}
 .compare-line {justify-content:space-between;padding:.6rem 0;border-top:1px solid var(--line)}
 .profile-page .tabs {column-gap:1.05rem}
 .profile-activity .actions {margin-block:1rem;font-size:var(--type-label)}

@@ -3,7 +3,7 @@ import {states} from './search.js'
 import {partyLabel} from './directory.js'
 import {workspace,save,download} from './notebook.js'
 
-const routes={resumo:'Resumo de despesas',expense:'Despesas',ballot:'Votos nominais',proposal:'Proposições',acervo:'Acervo',timeline:'Linha do tempo',grafo:'ObservaGraph',radar:'ObservaRadar'}
+const routes={resumo:'Resumo de despesas',expense:'Despesas',ballot:'Votos nominais',proposal:'Proposições',acervo:'Acervo',timeline:'Linha do tempo',grafo:'Conexões',radar:'ObservaRadar'}
 const years=['2026','2025','2024','2023']
 const destination=(person,section,params)=>{
   const filters=new URLSearchParams()
