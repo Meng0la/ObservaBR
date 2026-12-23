@@ -1,5 +1,9 @@
 # Continuidade — ObservaBR
 
+## 23/12/2026 — Escopo do monitor de manifestações
+
+O [registro de fontes](OSINT_SOURCE_REGISTRY.md) agora distingue os discursos oficiais das redes sociais. A [ficha para avaliar uma plataforma](INTELLIGENCE_MONITOR.md#avaliação-de-uma-rede-social) é planejamento. Conferência do código da CLI e dos testes do monitor. Nenhuma rede autorizada ou consultada, conta vinculada, tarefa agendada ou manifestação publicada. Próxima etapa é verificar uma conta institucional e o contrato da respectiva API. Sem mudança de código, migration ou deploy. Para desfazer, reverter a revisão documental.
+
 ## 23/12/2026 — Conexões por perguntas
 
 Branch local feat/conexoes-legiveis sobre 968a4b2, que já contém o PR 52. A aba Conexões substitui os pontos sobrepostos por três caminhos legíveis de despesas, votos e propostas. [Comportamento e critérios](DESIGN_SYSTEM.md#conexões-no-perfil--23122026). Cada categoria consulta a própria página e mantém o acesso às fontes. O custo da abertura passa de uma para três consultas limitadas de registros, sem nova consulta ao trocar de assunto ou tema. Não houve alteração de banco, contrato de API, dependências ou deploy. Reverter o commit de interface para restaurar o desenho anterior.
