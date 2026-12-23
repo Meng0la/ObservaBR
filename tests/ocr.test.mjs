@@ -37,6 +37,10 @@ function imageOnly(){
   return Buffer.from(pdf+'trailer\n<< /Root 1 0 R /Size 6 >>\nstartxref\n'+start+'\n%%EOF\n','latin1')
 }
 function run(input){
+  if(process.env.OBSERVABR_OCR_CONTAINER==='1'){
+    return spawnSync('sh',[fileURLToPath(new URL('isolated.sh',entry)),'documento oficial'],
+      {input,encoding:'utf8',timeout:55000,maxBuffer:100000})
+  }
   return spawnSync(process.execPath,['--max-old-space-size=384',fileURLToPath(entry),'documento oficial'],
     {input,encoding:'utf8',timeout:45000,maxBuffer:100000})
 }
