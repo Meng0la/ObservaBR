@@ -71,8 +71,8 @@ export function csv(rows:Record<string,unknown>[]) {
   }
   return [keys.join(','),...rows.map(r=>keys.map(k=>cell(r[k])).join(','))].join('\r\n')
 }
-export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetail?:ReadExpenseDetail,readReplica?:ReadReplica,ingest?:ExpenseBatch|null) {
-  const batch=ingest??undefined
+export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetail?:ReadExpenseDetail,readReplica?:ReadReplica,feed?:ExpenseBatch|null|(()=>ExpenseBatch|null|undefined)) {
+  const snapshot=()=>typeof feed==='function'?feed():feed
   const coverageCache=new Map<string,{expires:number,value:unknown}>()
   let coverageActive=0
   const api=Fastify({bodyLimit:4096,disableRequestLogging:true,logger:{redact:['req.headers.authorization','req.headers.cookie']}})
@@ -109,13 +109,13 @@ export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetai
   const dashboardFallbackMs=15*60_000
   const dashboardCache=new Map<string,{at:number,data:Record<string,unknown>}>()
   const dashboardPending=new Map<string,Promise<Record<string,unknown>>>()
-  async function readExpenseDashboard(year:number,category?:string){
+  async function readExpenseDashboard(ingest:ExpenseBatch|null|undefined,year:number,category?:string){
     let client:pg.PoolClient|undefined
     try{
       client=await db.connect()
       await client.query('begin read only')
       await client.query("set local statement_timeout='12s'")
-      const source=expenseSource(batch,3,{year})
+      const source=expenseSource(ingest??undefined,3,{year})
       const {rows}=await client.query<Record<string,unknown>>(`
         ${source.prefix?source.prefix+',':'with'} expenses as materialized (
           select owner,data->>'month' as month,collected_at,verified_at,
@@ -151,7 +151,8 @@ export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetai
   }
   api.get('/api/expenses/dashboard',{config:{rateLimit:{max:12,timeWindow:'1 minute'}}},async(request,reply)=>{
     const {year,category}=z.object({year:expenseYear,category:expenseCategory.optional()}).strict().parse(request.query)
-    const key=JSON.stringify([year,category??null])
+    const ingest=snapshot()
+    const key=JSON.stringify([ingest?.pin,year,category??null])
     const cached=dashboardCache.get(key)
     const age=cached?Date.now()-cached.at:Infinity
     if(cached&&age<dashboardFreshMs)return cached.data
@@ -164,7 +165,7 @@ export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetai
     let pending=dashboardPending.get(key)
     if(!pending){
       if(dashboardPending.size>=2)return fallback()??reply.code(503).header('Retry-After','1').send({error:'Consulta temporariamente ocupada'})
-      pending=readExpenseDashboard(year,category).then(data=>{
+      pending=readExpenseDashboard(ingest,year,category).then(data=>{
         dashboardCache.delete(key)
         if(dashboardCache.size>=32)dashboardCache.delete(dashboardCache.keys().next().value!)
         dashboardCache.set(key,{data,at:Date.now()})
@@ -183,7 +184,8 @@ export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetai
     const query=z.object({kind:kinds.default('expense'),year:z.coerce.number().int().min(2008).max(new Date().getUTCFullYear()).default(new Date().getUTCFullYear()),
       by:z.enum(['representative','source','category','period']).default('representative'),owner:z.string().regex(/^[1-9]\d{0,13}$/).optional(),
       page:z.coerce.number().int().min(1).max(100).default(1)}).strict().parse(request.query)
-    const key=JSON.stringify(query),now=Date.now(),cached=coverageCache.get(key)
+    const batch=query.kind==='expense'?snapshot()??undefined:undefined
+    const key=JSON.stringify([batch?.pin,query]),now=Date.now(),cached=coverageCache.get(key)
     if(cached&&cached.expires>now){reply.header('Cache-Control','public, max-age=30');return cached.value}
     if(cached)coverageCache.delete(key)
     if(coverageActive>=2)return reply.code(503).header('Retry-After','1').send({error:'Consulta temporariamente ocupada'})
@@ -193,7 +195,7 @@ export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetai
       client=await db.connect()
       await client.query('begin isolation level repeatable read read only')
       await client.query("set local statement_timeout='5s'")
-      const result=await coverage(client,query,expenseSource(query.kind==='expense'?batch:undefined,4,query))
+      const result=await coverage(client,query,expenseSource(batch,4,query))
       await client.query('commit')
       for(const [cacheKey,entry] of coverageCache)if(entry.expires<=now)coverageCache.delete(cacheKey)
       if(coverageCache.size>=64)coverageCache.delete(coverageCache.keys().next().value!)
@@ -203,6 +205,8 @@ export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetai
     }catch(error){if(client)await client.query('rollback');throw error}finally{client?.release();coverageActive--}
   })
   api.get('/api/summary',async()=>{
+    const ingest=snapshot()
+    const batch=ingest??undefined
     const source=expenseSource(batch,1)
     const [counts,states,jobs,coverage,parties]=await Promise.all([
       source.prefix?db.query(source.prefix+'select s.*,(select count(*)::int from incoming) as added from ('+summaryCountsSql+') s',source.args):db.query(summaryCountsSql),
@@ -223,6 +227,8 @@ export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetai
       coverage:coverage.rows,lastVerified:counts.rows.reduce((latest,r)=>!latest||r.last>latest?r.last:latest,null)}
   })
   api.get('/api/records',async(req,reply)=>{
+    const ingest=snapshot()
+    const batch=ingest??undefined
     const q=search.parse(req.query)
     if(q.archive&&!batch)return reply.code(503).send({error:'Acervo complementar indisponível'})
     const args:unknown[]=[]
@@ -270,10 +276,14 @@ export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetai
     const mirror=!q.archive&&replicaEligible(q)?readReplica?.(q.owner):undefined
     let result:{items:Record<string,unknown>[],total:number}
     try{
-      const total=await availabilityQuery(db,source.prefix+'select count(*)::int as total from records'+where,[...args],!!mirror)
-      const offset=bind((q.page-1)*25)
-      const items=await availabilityQuery(db,source.prefix+'select '+publicRecordFields+' from records'+where+' order by '+order+' limit 25 offset '+offset,args,!!mirror)
-      result={items:items.rows,total:total.rows[0].total}
+      const total=()=>availabilityQuery(db,source.prefix+'select count(*)::int as total from records'+where,args,!!mirror)
+      // Send the archive once and count in the same snapshot, including filtered lists.
+      const count=source.prefix?undefined:(await total()).rows[0].total
+      const extra=source.prefix?',count(*) over()::int as page_total':''
+      const items=await availabilityQuery(db,source.prefix+'select '+publicRecordFields+extra+' from records'+where+
+        ' order by '+order+' limit 25 offset $'+(args.length+1),[...args,(q.page-1)*25],!!mirror)
+      result={items:source.prefix?items.rows.map(({page_total,...item})=>item):items.rows,
+       total:count??items.rows[0]?.page_total??(q.page===1?0:(await total()).rows[0].total)}
     }catch(e){
       if(!mirror||!isDataUnavailable(e))throw e
       const copy=pageFromReplica(mirror,q)
@@ -287,6 +297,8 @@ export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetai
     return {...result,page:q.page,pageSize:25,...(ingest===null&&(!q.kind||q.kind==='expense')?{expenseArchive:{status:'unavailable'}}:{})}
   })
   api.get('/api/records/:kind/:id',async(req,reply)=>{
+    const ingest=snapshot()
+    const batch=ingest??undefined
     const p=z.object({kind:kinds,id}).parse(req.params)
     const mirror=p.kind==='politician'?readReplica?.(p.id):p.kind==='expense'?readReplica?.():undefined
     const mirroredRecord=p.kind==='politician'?mirror?.person:mirror?.expenses.find(r=>r.id===p.id)
@@ -321,6 +333,8 @@ export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetai
     return reply.code(404).send({error:'Registro ausente no índice'})
   })
   api.get('/api/history/:owner',async(req,reply)=>{
+    const ingest=snapshot()
+    const batch=ingest??undefined
     const p=z.object({owner:id}).parse(req.params)
     const mirror=readReplica?.(p.owner)
     let rows:HistoryRow[]

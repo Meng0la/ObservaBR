@@ -70,6 +70,8 @@ test('manifesto privado liga a revisão às páginas confirmadas sem divulgar o 
  const next=JSON.parse(objects.at(-1)!.bytes.toString())
  assert.equal(next.previousRevision,body.revision)
  assert.notEqual(next.revision,body.revision)
+ assert.deepEqual(((await ports.read())?.body as {publications:unknown[]}).publications,[
+  {revision:body.revision,sha256:file.sha256},{revision:next.revision,sha256:objects.at(-1)!.sha256}])
 })
 
 test('falha do manifesto mantém checkpoint anterior e repete a mesma página',async()=>{
@@ -115,7 +117,8 @@ test('falha transitória e falha de arquivo preservam apenas o prefixo confirmad
   assert.equal(manifest.end.index,1)
   assert.equal(manifest.end.page,1)
   assert.deepEqual((await ports.read())?.body,{version:1,revision:manifest.revision,year:2026,
-   owners:['123','456'],index:1,page:1,bytes:objects[0].bytes.length+objects[1].bytes.length,pages:1})
+   owners:['123','456'],index:1,page:1,bytes:objects[0].bytes.length+objects[1].bytes.length,pages:1,
+   publications:[{revision:manifest.revision,sha256:hash(objects[1].bytes)}]})
  }
 })
 
@@ -160,7 +163,8 @@ test('primeiro manifesto pode continuar um checkpoint v1 sem exigir histórico r
  ports.read=async()=>({body:old,etag:'old'})
  ports.save=async(cursor,etag)=>{
   assert.equal(etag,'old')
-  assert.deepEqual(Object.keys(cursor).sort(),Object.keys(old).sort())
+  assert.deepEqual(Object.keys(cursor).sort(),[...Object.keys(old),'publications'].sort())
+  assert.deepEqual(cursor.publications,[{revision:cursor.revision,sha256:hash(objects[1].bytes)}])
   assert.equal(cursor.pages,205)
  }
  await runR2Only(ports,2026,deadline())

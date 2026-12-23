@@ -2,7 +2,9 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import {collectionUrl} from '../packages/collectors/camara/index.ts'
-import {validateBatch} from '../apps/api/storage-ingest.ts'
+import {validateBatch,applyUpdates} from '../apps/api/storage-ingest.ts'
+import {expenseFeed} from '../apps/api/storage-feed.ts'
+import {round} from './fixtures/ingest-round.ts'
 
 export const digest=(value:string|Buffer)=>createHash('sha256').update(value).digest('hex')
 export const owner='999999'
@@ -60,4 +62,101 @@ test('conserva uma cópia idêntica e retém conflitos e famílias monetárias s
  assert.deepEqual(stats,{projected:738,candidates:733,duplicates:1,quarantined:4})
  assert.equal(pages[0].rows.length,95)
  assert.equal(pages[0].rows[0].field,'/dados/0')
+})
+
+test('rodadas cumulativas deduplicam entre execuções e retêm conflitos sem alterar a visão anterior',async()=>{
+ const base={batch:validateBatch(fixture()),offset:0,prefix:'',more:false}
+ const a=applyUpdates(base,await round(0))
+ const b=applyUpdates(a,await round(1))
+ assert.equal(a.batch.stats.candidates,739)
+ assert.equal(b.batch.stats.candidates,739)
+ assert.equal(b.batch.stats.duplicates,1)
+ const c=applyUpdates(b,await round(2,50,27))
+ assert.equal(c.batch.stats.candidates,738)
+ assert.equal(c.batch.stats.quarantined,2)
+ assert.equal(a.batch.pages.at(-1)?.rows.length,1)
+ assert.equal(base.batch.stats.candidates,738)
+ const d=applyUpdates(c,await round(3,51))
+ assert.equal(d.batch.stats.candidates,739)
+ assert.equal(d.batch.pages.at(-1)?.run,'9003')
+})
+
+test('falha do leitor, lote adulterado ou falha SQL mantém a última revisão e repete o mesmo cursor',async()=>{
+ const initial=validateBatch(fixture())
+ const offsets:number[]=[]
+ let mode='ok'
+ const feed=expenseFeed({
+  bootstrap:async()=>initial,
+  update:async previous=>{
+   offsets.push(previous.offset)
+   if(mode==='offline')throw Error()
+   const next=await round(previous.offset,previous.offset+10)
+   if(mode==='corrupt')next.groups[0].manifest.entries[0].sourceSha256='c'.repeat(64)
+   return applyUpdates(previous,next)
+  },
+  check:async batch=>{if(mode==='database')throw Error();return batch.stats.candidates}
+ },{info(){},warn(){}})
+ try{
+  await Promise.all([feed.refresh(),feed.refresh()])
+  assert.deepEqual(offsets,[0])
+  const accepted=feed.read()
+  assert.equal(accepted?.stats.candidates,739)
+  for(mode of ['offline','corrupt','database']){
+   await feed.refresh()
+   assert.equal(feed.read(),accepted)
+  }
+  mode='ok'
+  await feed.refresh()
+  assert.deepEqual(offsets,[0,1,1,1,1])
+  assert.equal(feed.read()?.stats.candidates,740)
+ }finally{await feed.close()}
+ await feed.refresh()
+ assert.equal(offsets.length,5)
+})
+
+test('recusa prefixo divergente, época incorreta, página trocada ou recibo incompleto',async()=>{
+ const base={batch:validateBatch(fixture()),offset:0,prefix:'',more:false}
+ const valid=await round(0)
+ assert.throws(()=>applyUpdates(base,{...valid,offset:1}))
+ const current=applyUpdates(base,valid)
+ assert.throws(()=>applyUpdates(current,{offset:1,prefix:'f'.repeat(64),groups:[],more:false}))
+ for(const field of ['owner','year','filename','sourceRows','pageSha256','bytes','url','projectedRows']){
+  const candidate=structuredClone(valid)
+  const entry=candidate.groups[0].manifest.entries[0]
+  entry[field]=field==='url'?'https://example.invalid/':null
+  assert.throws(()=>applyUpdates(base,candidate))
+ }
+})
+
+test('relógio automático consulta em cinco minutos, recupera fila em dez segundos e encerra sem nova leitura',async t=>{
+ const initial=validateBatch(fixture())
+ const first=await round(0)
+ first.more=true
+ const second=await round(1,51)
+ let polls=0
+ t.mock.timers.enable({apis:['setTimeout']})
+ const feed=expenseFeed({
+  bootstrap:async()=>initial,
+  update:async previous=>{
+   polls++
+   return polls===1?applyUpdates(previous,first):polls===2?applyUpdates(previous,second):previous
+  },
+  check:async candidate=>candidate.stats.candidates
+ },{info(){},warn(){}})
+ const flush=()=>new Promise<void>(resolve=>setImmediate(resolve))
+ await feed.refresh()
+ assert.equal(polls,1)
+ t.mock.timers.tick(10000)
+ await flush()
+ assert.equal(polls,2)
+ t.mock.timers.tick(299999)
+ await flush()
+ assert.equal(polls,2)
+ t.mock.timers.tick(1)
+ await flush()
+ assert.equal(polls,3)
+ await feed.close()
+ t.mock.timers.tick(300000)
+ await flush()
+ assert.equal(polls,3)
 })

@@ -1,5 +1,11 @@
 # Continuidade — ObservaBR
 
+## 23/12/2026 — Despesas automáticas depois da coleta no R2
+
+Branch feat/despesas-r2-automaticas sobre o PR 61. [Procedimento de leitura, limites e rollback](R2_EXPENSE_API.md) e [contrato do cursor](R2_INGEST_MANIFEST.md). A prévia real identificou 459 adições possíveis. O job de R2 já agendado confirma os manifestos sem alterar o cron. A API consulta as confirmações em segundo plano e troca a versão após validação, sem aprovação humana por rodada.
+
+Build, typecheck, auditoria npm, sentinela em 32 arquivos, 69 testes Node/Chrome, quatro testes Python e ensaio HTTP com PostgreSQL local aprovados. Permanecem o alerta do Vite sobre o mapa e os avisos de depreciação de logs do Fastify e concorrência no cliente único da simulação. Sem migration ou deploy manual. Próximo checkpoint após revisão e integração é confirmar o primeiro carregamento real no Render e observar a primeira rodada automática pelo log de revisão e pela lista filtrada.
+
 ## 23/12/2026 — Acervo de despesas do R2 na API e no site
 
 Em feat/despesas-r2-api, o [piloto da execução 51346725920](R2_EXPENSE_API.md) atende indicadores, filtros, exportação, detalhe, painel, cobertura e histórico. A tela oferece um link para consultar apenas as adições. A leitura é opcional, exige hash aprovado e preserva o índice e os aliases. Sem migration, cron, importação ou alteração de produção.

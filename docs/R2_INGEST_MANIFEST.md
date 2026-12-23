@@ -1,5 +1,11 @@
 # Manifestos privados da coleta direta de despesas
 
+## Automação em 23/12/2026
+
+O job collect_r2_only passa OBSERVABR_R2_MANIFEST_ENABLED=true ao mesmo comando de coleta. A versão 1 do checkpoint aceita o novo campo opcional publications, lista ordenada de revision e sha256 dos manifestos. Ao ler um cursor legado, o coletor mantém a posição e começa essa lista apenas com o primeiro manifesto novo. A lista avança junto com o cursor e o mesmo ETag condicional. O ensaio de um único manifesto permanece separado.
+
+A API verifica o hash do prefixo já processado antes de ler uma extensão. Recusa retrocessos, referências repetidas, nomes fora do escopo, manifesto ou página com hash incorreto e contagens inconsistentes. Uma leitura sem progresso usa apenas um GET do checkpoint. [Validação, limites e rollback](R2_EXPENSE_API.md). Os procedimentos anteriores abaixo documentam a etapa manual.
+
 ## Estado em 21/12/2026
 
 Implementação local, desligada por padrão. O comando existente scripts/storage/collect-expenses-r2-only.ts só fornece a função de escrita de manifesto quando OBSERVABR_R2_MANIFEST_ENABLED tem o valor literal true. O workflow operacional collection.yml não foi alterado e não injeta a variável. O workflow de verificação de PR storage-direct-ingest.yml inclui os testes novos. O piloto manual storage-manifest-pilot.yml é independente e não habilita a coleta geral.

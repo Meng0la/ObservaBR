@@ -5,7 +5,8 @@ import {mkdir} from 'node:fs/promises'
 import {strict as assert} from 'node:assert'
 import {impact} from '../scripts/storage/preview-ingest.ts'
 import {app} from '../apps/api/app.ts'
-import {validateBatch} from '../apps/api/storage-ingest.ts'
+import {validateBatch,applyUpdates} from '../apps/api/storage-ingest.ts'
+import {round} from './fixtures/ingest-round.ts'
 import {fixture,digest,owner} from './storage-ingest.test.ts'
 
 assert.equal(process.argv[2],'--local-test')
@@ -19,7 +20,8 @@ const query=(sql,args)=>db.query(sql,args)
 // Keep fixtures inside the outer transaction even when the dashboard opens its own scope.
 const adapter={query,connect:async()=>({query:(sql,args)=>query(({'begin read only':'savepoint dashboard','begin isolation level repeatable read read only':'savepoint dashboard',
  'commit':'release savepoint dashboard','rollback':'rollback to savepoint dashboard'})[sql]??sql,args),release(){}})}
-const server=await app(adapter,undefined,undefined,undefined,batch)
+let active={batch,offset:0,prefix:'',more:false}
+const server=await app(adapter,undefined,undefined,undefined,()=>active.batch)
 let browser
 try{
  await query('begin')
@@ -53,6 +55,10 @@ try{
  assert.equal((await get(list+'&archive=1&month=1&year=2026')).total,98)
  assert.equal((await server.inject('/api/records?kind=politician&archive=1')).statusCode,400)
  assert.equal(first.items.length,25)
+ assert.ok(!('page_total' in first.items[0]))
+ const beyond=await get(list+'&page=31')
+ assert.deepEqual([beyond.items.length,beyond.total],[0,737])
+ assert.equal((await get(list+'&from=2026-08-01&to=2026-08-31')).total,38)
  assert.equal((await get(list+'&page=30')).items.length,12)
  assert.equal((await get(list+'&q=transporte&year=2026&month=1')).total,98)
  assert.equal((await get(list+'&sort=amount-desc&year=2026&category=Transporte%20de%20teste')).total,737)
@@ -101,7 +107,19 @@ try{
   }
   assert.deepEqual(errors,[])
  }
- console.log('INGEST_HTTP_OK 738 projected, 736 additional, 737 total, 1 pending')
+ // Refresh in the same server process while both financial and coverage caches are warm.
+ active=applyUpdates(active,await round(0))
+ assert.equal((await get('/api/summary')).counts.expense,738)
+ assert.equal((await get(list+'&archive=1')).total,737)
+ assert.equal((await get('/api/expenses/dashboard?year=2026')).total,'7385.00')
+ assert.equal((await get('/api/coverage?kind=expense&year=2026&by=period&owner='+owner)).totals.published,738)
+ assert.equal((await get('/api/history/'+owner)).at(-1).amount,'25.00')
+ const item=active.batch.pages.at(-1).rows[0]
+ assert.equal((await get('/api/records/expense/'+item.id)).data.archiveRun,'9000')
+ active=applyUpdates(active,await round(1))
+ assert.equal((await get('/api/summary')).counts.expense,738)
+ assert.equal((await query("select count(*)::int as n from records where kind='expense'")).rows[0].n,1)
+ console.log('INGEST_HTTP_OK 737 -> 738 -> 738, same process, no additional database rows')
 }finally{
  await browser?.close()
  await server.close()

@@ -1,6 +1,22 @@
 # Despesas da coleta direta na consulta pública
 
-## Escopo de 23/12/2026
+## Atualização automática após o piloto de 23/12/2026
+
+O mantenedor autorizou automatizar a publicação a cada rodada. A [prévia 51388079679](https://github.com/Meng0la/ObservaBR/actions/runs/51388079679) confirmou oito páginas e 738 linhas do lote inicial. Naquela leitura, 279 já correspondiam a IDs ou aliases, 459 eram inéditas e a união calculada foi de 79.560 despesas. A consulta pública calcula a contagem atual a cada leitura. O código usa o digest da prévia como referência da primeira carga. Não há aprovação manual de novos hashes.
+
+O fluxo operacional já existente só gera novos manifestos no ramo collect_r2_only. Não altera a frequência do GitHub Actions, o cron geral ou o conjunto de deputados. A cada rodada com progresso, o coletor confere a releitura das páginas e do manifesto privado. A atualização condicional do checkpoint confirma o manifesto. Uma falha pode deixar apenas as páginas completas anteriores à falha confirmadas. Objetos sem confirmação são ignorados. O histórico anterior sem manifesto fica restrito ao lote já conferido.
+
+A API com R2_ENDPOINT configurado inicializa a carga em segundo plano na subida do serviço. Requer permissão de leitura e listagem no bucket e as credenciais do leitor existentes. O primeiro lote usa a janela da execução e até 34 páginas de inventário de mil chaves, sempre conferindo o digest. A partir dele, o processo consulta o checkpoint a cada cinco minutos após a última leitura. Só carrega os manifestos novos e as páginas referenciadas. Processa até quatro rodadas por vez, no máximo 32 páginas, e espera dez segundos entre blocos atrasados. Após reinício refaz a leitura a partir da base. Durante a recuperação, a API pode mostrar uma visão anterior. Nenhuma consulta de cidadão dispara leitura do bucket.
+
+A atualização verifica a continuidade do inventário, os hashes, a origem e o contrato dos recibos e das páginas. Repetições entre rodadas não somam de novo. Conflitos e variantes monetárias ficam fora da projeção. A API confere o resultado com o papel de leitura antes de trocar a versão em memória. Uma falha mantém a última versão válida no processo e causa nova tentativa no próximo intervalo. O log registra R2_EXPENSE_FEED_RETAINED sem expor os objetos. Em uma primeira carga sem sucesso, o índice continua disponível com o alerta de cobertura reduzida. A página já aberta reflete a mudança na próxima consulta. As chaves de cache de painel e cobertura consideram a revisão. Não há monitoramento pelo navegador.
+
+Sem migration. Após integração e deploy, conferir R2_EXPENSE_BATCH_READY e, depois de uma coleta com progresso, R2_EXPENSE_FEED_READY. Conferir /api/summary e /api/records?kind=expense&archive=1. O total do acervo pode mudar se o índice passar a conter uma despesa. A listagem envia a projeção uma vez por página normal e usa contagem na mesma consulta. A consulta de página vazia fora da faixa pode exigir contagem separada.
+
+Limites de proteção do processo em 60 mil candidatos e 60 mil identificadores retidos, além do orçamento existente do coletor. Exceder o limite preserva a visão anterior e exige revisão da capacidade, sem aprovar lotes individualmente. Monitorar latência e memória com o crescimento do JSON em trânsito. O acesso por listagem é necessário na carga inicial. Um erro permanente em um manifesto interrompe o avanço para preservar a sequência.
+
+Para interromper a atualização, usar OBSERVABR_R2_AUTO=false no serviço e reiniciar. Sem R2_EXPENSE_BATCH_PIN o site volta ao índice principal. Para manter só a base, informar o digest da prévia em R2_EXPENSE_BATCH_PIN. No coletor, interromper a emissão removendo a variável OBSERVABR_R2_MANIFEST_ENABLED no job, preservando o leitor de checkpoint ampliado. Não reverter para um coletor antigo que rejeita o campo opcional publications. Não apagar nem editar o cursor para fazer rollback.
+
+## Histórico do piloto manual de 23/12/2026
 
 A [execução 51346725920](https://github.com/Meng0la/ObservaBR/actions/runs/51346725920) registrou oito páginas, 738 linhas projetadas e 252 páginas acumuladas. O resumo público consultado retornou 79.101 despesas. O coletor gravou páginas JSON v1 sem manifesto operacional. A API consultava records nas contagens e listas. Os leitores mensais de Parquet, histórico e contingência não indexam esse formato.
 

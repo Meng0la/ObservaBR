@@ -10,7 +10,9 @@ const maxBytes=256*1024*1024
 const maxPages=32768
 const pagesPerRun=8
 const ownerSchema=z.string().regex(/^[1-9]\d{0,12}$/)
+const publication=z.object({revision:z.string().uuid(),sha256:z.string().regex(/^[a-f0-9]{64}$/)}).strict()
 const cursorSchema=z.object({
+ publications:z.array(publication).max(maxPages).optional(),
  version:z.literal(1),revision:z.string().uuid(),year:z.number().int().min(2026).max(2100),
  owners:z.array(ownerSchema).max(1200),index:z.number().int().min(0),page:z.number().int().min(1).max(100000),
  bytes:z.number().int().min(0).max(maxBytes),pages:z.number().int().min(0).max(maxPages)
@@ -74,7 +76,10 @@ export async function runR2Only(p:Ports,year:number,deadline:number){
    manifest=buildManifest(revision,checkpoint?initial.revision:null,start,c,entries,failure?'interrupted':status)
    // The revision becomes authoritative only after the conditional checkpoint write.
    await p.writeManifest(manifest)
-   c={...c,bytes:c.bytes+manifest.bytes.length}
+   // Only a successful conditional save makes the new manifest visible. Keep the
+   // complete prefix so a restarted reader can catch up without listing drafts.
+   c={...c,bytes:c.bytes+manifest.bytes.length,
+    publications:[...(c.publications??[]),{revision,sha256:manifest.sha256}]}
   }
   await p.save(cursorSchema.parse({...c,revision}),checkpoint?.etag??null)
  }
