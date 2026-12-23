@@ -1,5 +1,9 @@
 # Continuidade — ObservaBR
 
+## 23/12/2026 — Universidade ObservaBR, aula inicial
+
+Entrega documental em branch independente baseada em ba7ce8a9: [grade de 15 aulas](universidade-observabr/README.md) e [Aula 01 — Arquitetura completa](universidade-observabr/aula-01-arquitetura.md). Conteúdo para iniciantes com analogias, explicações técnicas, referências ao código, fluxos, laboratório somente leitura e autoavaliação. As demais aulas permanecem planejadas até revisão pedagógica. Sem alterações de código, dependências, migrations, workflows ou deploy. Verificações de conteúdo e referências são documentais; suíte de aplicação não executada nesta edição. Reversão por PR revertendo o commit documental. Próximo checkpoint: aprovação da clareza da Aula 01 pelo mantenedor.
+
 ## 23/12/2026 — Conexões por perguntas
 
 Branch local feat/conexoes-legiveis sobre 968a4b2, que já contém o PR 52. A aba Conexões substitui os pontos sobrepostos por três caminhos legíveis de despesas, votos e propostas. [Comportamento e critérios](DESIGN_SYSTEM.md#conexões-no-perfil--23122026). Cada categoria consulta a própria página e mantém o acesso às fontes. O custo da abertura passa de uma para três consultas limitadas de registros, sem nova consulta ao trocar de assunto ou tema. Não houve alteração de banco, contrato de API, dependências ou deploy. Reverter o commit de interface para restaurar o desenho anterior.
