@@ -1,5 +1,11 @@
 # Continuidade — ObservaBR
 
+## 23/12/2026 — Conexões por perguntas
+
+Branch local feat/conexoes-legiveis sobre 968a4b2, que já contém o PR 52. A aba Conexões substitui os pontos sobrepostos por três caminhos legíveis de despesas, votos e propostas. [Comportamento e critérios](DESIGN_SYSTEM.md#conexões-no-perfil--23122026). Cada categoria consulta a própria página e mantém o acesso às fontes. O custo da abertura passa de uma para três consultas limitadas de registros, sem nova consulta ao trocar de assunto ou tema. Não houve alteração de banco, contrato de API, dependências ou deploy. Reverter o commit de interface para restaurar o desenho anterior.
+
+Oito casos de navegador e dois de busca e subtotais aprovados. Build e typecheck passaram. Auditoria npm de produção sem vulnerabilidades conhecidas. Continua o aviso do Vite para chunks acima de 500 kB. Capturas locais em .tools/connections, com respostas públicas do perfil 160508 e testes sintéticos em subpasta separada. Revisão nos dois temas e em seis larguras, sem sobreposição ou falha de contraste nos testes. Próximo checkpoint é a avaliação de uso com leitores antes da publicação. A suíte de banco não foi repetida para este ajuste visual.
+
 ## 23/12/2026 — Primeira versão pública e segunda integração local
 
 [Resultado, validações e limites](INTELLIGENCE_VALIDATION_2.md). PR 51 integrado na main ef9b057, três verificações do GitHub com sucesso e Render live. Somente a primeira versão foi enviada. A branch local feat/intelligence-validation contém o censo de 513 cadastros, extrator OCR em português, conectores institucionais e acompanhamento de discursos. A API local devolveu os 513 IDs importados. A leitura publicada tinha 515 IDs e 512 em comum com o censo. Não ajustar por truncamento ou exclusão.

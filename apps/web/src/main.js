@@ -62,7 +62,7 @@ theme.onclick=()=>{
   const next=document.documentElement.dataset.theme==='light'?'dark':'light'
   setTheme(next)
   try { localStorage.setItem('observabr-theme',next) } catch {}
-  if(main.querySelector('.profile-summary,.expense-controls')&&!main.querySelector('canvas'))return
+  if(main.querySelector('.profile-summary,.expense-controls,.connections')&&!main.querySelector('canvas'))return
   render()
 }
 document.querySelector('#search-icon').append(icon('search'))
@@ -383,7 +383,15 @@ async function profile(path,id,tab,params,signal) {
   if(tab==='geral'){
     content.className='profile-summary'
     content.append(overview(person,base,year,signal))
-  } else if(['acervo','timeline','grafo','radar'].includes(tab)){
+  } else if(tab==='grafo'){
+    const {connections}=await import('./connections.js')
+    if(!signal.aborted){
+      connections({content,person,params,signal,portrait})
+      if(matchMedia('(max-width: 52rem)').matches)requestAnimationFrame(()=>{
+        if(!signal.aborted)content.scrollIntoView({block:'start'})
+      })
+    }
+  } else if(['acervo','timeline','radar'].includes(tab)){
     const {archive}=await import('./archive.js')
     if(!signal.aborted)await archive({content,person,tab,params,signal})
   } else if(tab==='fontes'){

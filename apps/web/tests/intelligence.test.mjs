@@ -58,8 +58,8 @@ test('modos, identidade, fontes, acervo, grafo, revisão, comparação e coleç�
     }
   }
   await page.getByText('Conexões',{exact:true}).click()
-  await page.locator('.intel-graph canvas').first().waitFor()
-  await page.getByText('Ver evidência').first().click()
+  await page.locator('.connection-record summary').first().click()
+  await page.locator('.connection-record').getByText('Ver fonte original').first().click()
   await page.getByRole('dialog').waitFor()
   assert.equal(await page.getByRole('link',{name:'Contestar ou corrigir este registro'}).count(),1)
   await page.keyboard.press('Escape')

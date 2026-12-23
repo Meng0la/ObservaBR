@@ -20,3 +20,13 @@ Foco visível, skip link, navegação contextual, labels e tabelas com cabeçalh
 A validação e seus limites constam em VISUAL_AUDIT.md.
 ## Votação documental e API Explorer
 A votação usa navegação contextual, placar proclamado com denominador explícito, categorias nominais separadas e tabelas de autoria, orientações e tramitação. O Explorer tem abas acessíveis e árvore JSON com limites, controles de cópia/exportação e apresentação explícita de supressões. Os novos componentes usam os tokens existentes e carregamento sob demanda. Os rótulos descrevem a condição documental da fonte, sem classificação de posicionamentos políticos.
+
+## Conexões no perfil · 23/12/2026
+
+A rota #politician/{id}/grafo usa um diagrama em HTML e CSS carregado sob demanda. A identidade parlamentar se liga a três perguntas com ícones, texto e contagens. O assunto ativo combina contraste invertido, seta e aria-pressed. Os botões seguem a ordem de leitura do documento. As linhas do desenho são decorativas. O grafo de vínculo institucional da outra aba continua independente.
+
+Nomes completos, datas, valores, votos e resumos usam texto selecionável. A área inteira de cada resumo abre os detalhes pelo teclado ou toque. Em telas pequenas, o foco acompanha o assunto selecionado e o botão Voltar aos assuntos permite recuperar o controle ativo. A troca de tema preserva a seleção e os detalhes abertos. Filtros e exportações mantêm os parâmetros do recorte.
+
+São feitas três consultas independentes a /api/records com owner, kind e filtros. A consulta nominal inclui includeVoting=1. Uma falha isolada oferece nova tentativa e não vira contagem zero. Os números indicam registros de cada consulta, sem inferência de exercício ou completude. A lista apresenta até cinco registros por vez, com expansão até o fim da página de 25. Apenas itens com titular, fonte, período de coleta e verificação, campo, versão e hash válidos para a apresentação são exibidos. A exportação inclui o conjunto com referência da página selecionada. O parâmetro page em links antigos sem kind abre por padrão a página correspondente de despesas. O Acervo conserva a lista mista.
+
+Verificar depois do build com Chrome e `node --test apps/web/tests/connections.test.mjs apps/web/tests/intelligence.test.mjs`. A verificação automatizada inclui contraste de texto em superfícies sólidas, larguras de 320 a 1920 px, foco, conteúdo longo, estado vazio, erro e recuperação, filtros, exportação e acesso à evidência. Não substitui ensaio de uso com o público.
