@@ -45,7 +45,7 @@ test('entrada cidadã, estados, atalhos, agrupamento e cobertura',async t=>{
     }
   }
   assert.deepEqual(calls,[])
-  assert.equal(await page.evaluate(()=>performance.getEntriesByType('resource').some(r=>/maplibre|echarts|cytoscape|candidate-pilot|education-/.test(r.name))),false)
+  assert.equal(await page.evaluate(()=>performance.getEntriesByType('resource').some(r=>/map-engine|maplibre|echarts|cytoscape|candidate-pilot|education-/.test(r.name))),false)
   await page.setViewportSize({width:390,height:844})
   const state=page.getByLabel('Deputados federais por estado',{exact:true})
   assert.equal(await state.locator('option').count(),28)
