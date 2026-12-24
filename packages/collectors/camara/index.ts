@@ -237,7 +237,7 @@ export class CollectionBudgetExceeded extends Error {
     this.lastFailure = lastFailure
   }
 }
-type BudgetConfig={honorSuccessDelay?:boolean,deadline:number,maxRequests:number,maxBytes:number,attemptTimeoutMs?:readonly [number,number,number]}
+type BudgetConfig={honorSuccessDelay?:boolean,deadline:number,maxRequests:number,maxBytes:number,attemptTimeoutMs?:readonly [number,number,number],maxAttempts?:1|2|3}
 let budget:(BudgetConfig&{requests:number,bytes:number})|undefined
 export function configureCollectionBudget(config?:BudgetConfig) {
   budget=config?{...config,requests:0,bytes:0}:undefined
@@ -254,7 +254,7 @@ class RemoteFailure extends Error {
   }
 }
 // Keep only a bounded category across attempts. Error text can include proxy details.
-function attemptFailure(error: unknown): AttemptFailure {
+export function collectionFailureCategory(error: unknown): AttemptFailure {
   if (error instanceof RemoteFailure) {
     if (error.status === 429) return 'http_429'
     if (error.status >= 500 && error.status < 600) return 'http_5xx'
@@ -340,10 +340,10 @@ async function readPage(url: URL) {
       if(error instanceof CollectionBudgetExceeded)throw error
       const remote = error instanceof RemoteFailure ? error : null
       if (remote?.retryAfter) nextSlot = Math.max(nextSlot, Date.now() + remote.retryAfter)
-      if (attempt === 2 || (remote && ![429, 500, 502, 503, 504].includes(remote.status)) ||
+      if (attempt + 1 >= (budget?.maxAttempts ?? 3) || (remote && ![429, 500, 502, 503, 504].includes(remote.status)) ||
           (remote && remote.retryAfter > 60000)) throw error
       const pause=Math.max(1500 * 2 ** attempt+Math.random()*500,remote?.retryAfter??0)
-      lastFailure = attemptFailure(error)
+      lastFailure = collectionFailureCategory(error)
       if(budget&&Date.now()+pause>=budget.deadline)throw new CollectionBudgetExceeded('Retry excede o orçamento','retry_wait',lastFailure)
       await delay(pause)
     }
