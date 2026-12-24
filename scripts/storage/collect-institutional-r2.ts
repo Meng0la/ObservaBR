@@ -1,6 +1,6 @@
 import {createHash,randomUUID} from 'node:crypto'
 import {z} from 'zod'
-import {collectionUrl,configureCollectionBudget,CollectionBudgetExceeded,parsePage,readCollectionPage,type Task} from '../../packages/collectors/camara/index.ts'
+import {collectionUrl,collectionUsage,collectionFailureCategory,configureCollectionBudget,CollectionBudgetExceeded,parsePage,readCollectionPage,type Task} from '../../packages/collectors/camara/index.ts'
 import {r2InstitutionalCheckpoint,r2PageWriter} from '../../packages/scout/r2-first.ts'
 import type {StoredObject} from './ingest-manifest.ts'
 
@@ -28,6 +28,15 @@ const cursor=z.object({
 type Cursor=z.infer<typeof cursor>
 type Work={task:Task,page:number,lane:number}
 type Page=Awaited<ReturnType<typeof projectInstitutionalPage>>
+type SourceFailure={lane:number,kind:Task['kind'],reason:ReturnType<typeof collectionFailureCategory>}
+type Guard={lane:number,limit:'deadline'|'requests'|'bytes'|'retry_wait'|'unknown',lastFailure:ReturnType<typeof collectionFailureCategory>|null}
+// A failed nominal is still pending. Move it behind the other IDs from the same
+// official page so a single slow/unavailable vote does not block its neighbors.
+function deferSource(c:Cursor,w:Work,rotateBallot:boolean):Cursor{
+ return {...c,lane:(w.lane+1)%6,
+  pendingBallots:rotateBallot&&w.lane===5&&c.pendingBallots.length>1
+   ?[...c.pendingBallots.slice(1),c.pendingBallots[0]!] : c.pendingBallots}
+}
 type Ports={
  read:()=>Promise<{etag:string,body:unknown}|null>
  save:(body:Cursor,etag:string|null)=>Promise<void>
@@ -100,10 +109,14 @@ export async function runInstitutionalR2(p:Ports,deadline:number,now=new Date())
  const checkpoint=await p.read()
  let c=checkpoint?cursor.parse(checkpoint.body):cursor.parse({version:1,...newYear(yearsFor(now),0,now),pages:0,bytes:0,publications:[]})
  if(c.years.some(y=>y>now.getUTCFullYear()))throw Error('Checkpoint no futuro')
+ const initial=c
  const receipts:{task:Task,page:number,filename:string,sha256:string,sourceSha256:string,bytes:number,rows:number,projected:number,next:boolean,confirmedAt:string}[]=[]
  let status='ok'
  let failed=false
  const deferred=new Set<number>()
+ const sourceFailures:SourceFailure[]=[]
+ let guard:Guard|null=null
+ let archiveFailed=false
  let phase='source'
  while(receipts.length<pagesPerRun){
   if(Date.now()>=deadline-90_000){status='time_guard';break}
@@ -128,11 +141,28 @@ export async function runInstitutionalR2(p:Ports,deadline:number,now=new Date())
     bytes:file.bytes.length,rows:file.rows,projected:file.projected,next:file.next,confirmedAt:new Date().toISOString()})
    c=following
   }catch(error){
-   if(phase==='source'&&error instanceof CollectionBudgetExceeded){status='request_guard';break}
-   failed=true;status='interrupted'
-   // A failed source must not make the other lanes starve. It does not advance
-   // its page, and the run reports a failure even when later lanes succeed.
-   if(phase==='source'){deferred.add(work.lane);continue}
+   if(phase==='source'){
+    if(error instanceof CollectionBudgetExceeded){
+     status='request_guard'
+     const limit=(['deadline','requests','bytes','retry_wait'] as const).find(v=>v===error.limit)??'unknown'
+     const lastFailure=(['timeout','dns','connection','http_429','http_5xx','other'] as const).find(v=>v===error.lastFailure)??null
+     guard={lane:work.lane,limit,lastFailure}
+     // The budget applies to the whole source. Do not issue more requests;
+     // retain every page/ID and allow another lane to start next round.
+     c=deferSource(c,work,lastFailure!==null)
+     if(lastFailure){failed=true;deferred.add(work.lane);sourceFailures.push({lane:work.lane,kind:work.task.kind,reason:lastFailure})}
+     break
+    }
+    const reason=collectionFailureCategory(error)
+    failed=true;status='interrupted';deferred.add(work.lane)
+    sourceFailures.push({lane:work.lane,kind:work.task.kind,reason})
+    c=deferSource(c,work,true)
+    if(reason==='http_429'){status='source_rate_limited';break}
+    // Do not consume the whole run with retries on one lane. A failed page
+    // stays pending while the other lanes can collect once this round.
+    continue
+   }
+   failed=true;status='interrupted';archiveFailed=true
    break
   }
  }
@@ -145,20 +175,35 @@ export async function runInstitutionalR2(p:Ports,deadline:number,now=new Date())
   const hash=sha(bytes)
   await p.write({filename:'control/institutional-ingest-v1/'+revision+'.json',bytes,sha256:hash})
   // Only a successful conditional save makes these receipts authoritative.
-  await p.save(cursor.parse({...c,bytes:c.bytes+bytes.length,publications:[...c.publications,{revision,sha256:hash}]}),checkpoint?.etag??null)
+  const confirmed=cursor.parse({...c,bytes:c.bytes+bytes.length,publications:[...c.publications,{revision,sha256:hash}]})
+  await p.save(confirmed,checkpoint?.etag??null)
+  c=confirmed
+ }else if(!archiveFailed&&(sourceFailures.length||guard)&&(c.lane!==initial.lane||
+     c.pendingBallots.some((id,i)=>id!==initial.pendingBallots[i]))){
+  // Scheduling hint only, not evidence: retain the previously confirmed
+  // counters, manifest pointers and query cursors. No empty manifest.
+  // The conditional save still fails closed on a concurrent writer.
+  const rotated=cursor.parse({...initial,lane:c.lane,
+   pendingBallots:c.yearIndex===initial.yearIndex&&c.pendingBallots.length===initial.pendingBallots.length&&
+    c.pendingBallots.every(id=>initial.pendingBallots.includes(id))?c.pendingBallots:initial.pendingBallots})
+  await p.save(rotated,checkpoint?.etag??null)
+  c=rotated
  }
  const kinds=Object.fromEntries(['politician','proposal','vote','ballot'].map(k=>[k,receipts.filter(r=>r.task.kind===k).reduce((n,r)=>n+r.rows,0)]))
- return {status,failed,failedLanes:[...deferred],phase:failed?(deferred.size?'source':phase):null,pages:receipts.length,rows:receipts.reduce((n,r)=>n+r.rows,0),kinds,
+ return {status,failed:failed||!receipts.length,failedLanes:[...deferred],phase:archiveFailed?'archive':failed||!receipts.length?'source':null,sourceFailures,guard,pages:receipts.length,rows:receipts.reduce((n,r)=>n+r.rows,0),kinds,
   archivedBytes:c.bytes,archivedPages:c.pages,manifestSha256:c.publications.at(-1)?.sha256??null}
 }
 
 if(import.meta.main){
  const deadline=Date.now()+240_000
- configureCollectionBudget({deadline:deadline-90_000,maxRequests:12,maxBytes:6*1024*1024,attemptTimeoutMs:[30_000,40_000,50_000]})
+ // One bounded attempt per source page, not three serial 30/40/50 s
+ // attempts. Other lanes get a chance; the next periodic run retries
+ // deferred work. Preserve the same total time, bytes and request limits.
+ configureCollectionBudget({deadline:deadline-90_000,maxRequests:12,maxBytes:6*1024*1024,attemptTimeoutMs:[30_000,40_000,50_000],maxAttempts:1,honorSuccessDelay:true})
  try{
   const checkpoint=r2InstitutionalCheckpoint()
   const result=await runInstitutionalR2({...checkpoint,fetch:projectInstitutionalPage,write:r2PageWriter()},deadline)
-  console.log('OBSERVABR_R2_INSTITUTIONAL_SUMMARY='+JSON.stringify(result))
+  console.log('OBSERVABR_R2_INSTITUTIONAL_SUMMARY='+JSON.stringify({...result,sourceUsage:collectionUsage()}))
   if(result.failed||result.status==='storage_guard'||!result.pages)process.exitCode=1
  }catch{
   console.error('R2_INSTITUTIONAL_FAILED; nenhuma escrita no Supabase; checkpoint não confirmado preservado')

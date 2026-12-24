@@ -2,7 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import {readFile} from 'node:fs/promises'
-import {collectionUrl,type Task} from '../packages/collectors/camara/index.ts'
+import {spawnSync} from 'node:child_process'
+import {fileURLToPath} from 'node:url'
+import {CollectionBudgetExceeded,collectionUrl,type Task} from '../packages/collectors/camara/index.ts'
 import {projectInstitutionalPage,runInstitutionalR2} from '../scripts/storage/collect-institutional-r2.ts'
 
 const now=new Date('2026-12-23T00:00:00Z')
@@ -62,9 +64,13 @@ test('retoma de checkpoint separado e percorre cadastro, propostas globais/vincu
  const first=await runInstitutionalR2(f.ports,deadline(),now)
  assert.equal(first.pages,4)
  assert.equal(f.written.at(-1),'checkpoint')
+ assert.equal(first.manifestSha256,createHash('sha256').update(f.objects.get(f.written.at(-2)!)!).digest('hex'))
+ assert.equal(first.archivedBytes,[...f.objects.values()].reduce((n,b)=>n+b.length,0))
  assert.match(f.written.at(-2)!,/^control\/institutional-ingest-v1\//)
  const second=await runInstitutionalR2(f.ports,deadline(),now)
  assert.equal(second.archivedPages,8)
+ assert.notEqual(second.manifestSha256,first.manifestSha256)
+ assert.equal(second.manifestSha256,createHash('sha256').update(f.objects.get(f.written.at(-2)!)!).digest('hex'))
  assert.equal(f.tasks[0].kind,'politician')
  assert.equal(f.tasks[1].roster,'period')
  assert.ok(f.tasks.some(t=>t.kind==='proposal'&&t.owner==='123'))
@@ -113,4 +119,100 @@ test('workflow mantém gate, lock, segredos privados e não inclui credenciais d
  assert.match(wf,/group: scout-production/)
  assert.match(wf,/workflow_dispatch:/)
  assert.doesNotMatch(wf,/DATABASE_URL|SUPABASE|upload-artifact/)
+})
+
+test('orçamento esgotado sem página não inventa confirmação; roda outra fila depois',async()=>{
+ const f=fixture(), fetch=f.ports.fetch
+ await runInstitutionalR2(f.ports,deadline(),now)
+ const before=f.checkpoint()!.body
+ assert.ok(before&&typeof before==='object')
+ f.written.length=0
+ f.ports.fetch=async()=>{throw new CollectionBudgetExceeded('secret','deadline','timeout')}
+ const r=await runInstitutionalR2(f.ports,deadline(),now)
+ assert.equal(r.status,'request_guard')
+ assert.equal(r.failed,true)
+ assert.equal(r.pages,0)
+ assert.deepEqual(r.guard,{lane:4,limit:'deadline',lastFailure:'timeout'})
+ assert.deepEqual(f.written,['checkpoint'])
+ const after=f.checkpoint()!.body
+ assert.deepEqual(after,{...before,lane:5})
+ assert.equal(r.archivedPages,4)
+ assert.equal(r.manifestSha256,(before as {publications:{sha256:string}[]}).publications.at(-1)!.sha256)
+ assert.doesNotMatch(JSON.stringify(r),/secret/)
+ f.ports.fetch=fetch
+ const resumed=await runInstitutionalR2(f.ports,deadline(),now)
+ assert.ok(resumed.pages>0)
+ assert.ok(f.tasks.some(t=>t.kind==='vote'))
+})
+
+test('nominal com timeout fica pendente, os próximos IDs não são descartados',async()=>{
+ const f=fixture(),fetch=f.ports.fetch
+ await runInstitutionalR2(f.ports,deadline(),now)
+ // Simula a página oficial de votações já confirmada contendo dois IDs.
+ const prior=f.checkpoint()!
+ const prev=prior.body as Parameters<typeof f.ports.save>[0]
+ await f.ports.save({...prev,lane:5,pendingBallots:['456-1','456-2']},prior.etag)
+ const seen:string[]=[]
+ f.ports.fetch=async(task,page)=>{
+  if(task.kind==='ballot'){
+   seen.push(task.owner!)
+   if(task.owner==='456-1')throw Object.assign(Error('proxy-secret'),{code:'ABORT_ERR'})
+  }
+  return fetch(task,page)
+ }
+ const first=await runInstitutionalR2(f.ports,deadline(),now)
+ assert.equal(first.failed,true)
+ assert.deepEqual(first.sourceFailures,[{lane:5,kind:'ballot',reason:'timeout'}])
+ const current=f.checkpoint()!.body as Parameters<typeof f.ports.save>[0]
+ assert.deepEqual(current.pendingBallots,['456-2','456-1'])
+ assert.equal(current.pages,prev.pages+first.pages)
+ assert.doesNotMatch(JSON.stringify(first),/proxy-secret/)
+ f.ports.fetch=async(task,page)=>{if(task.kind==='ballot')seen.push(task.owner!);return fetch(task,page)}
+ await runInstitutionalR2(f.ports,deadline(),now)
+ assert.ok(seen.includes('456-2'))
+ assert.deepEqual(seen.slice(0,2),['456-1','456-2'])
+})
+
+test('falha de arquivo continua fechada mesmo após uma falha de fonte',async()=>{
+ const f=fixture(), fetch=f.ports.fetch
+ f.ports.fetch=async(task,page)=>{if(task.kind==='politician')throw Object.assign(Error('secret'),{code:'ABORT_ERR'});return fetch(task,page)}
+ f.ports.write=async()=>{throw Error('R2')}
+ const r=await runInstitutionalR2(f.ports,deadline(),now)
+ assert.equal(r.phase,'archive')
+ assert.equal(r.failed,true)
+ assert.equal(r.pages,0)
+ assert.equal(f.checkpoint(),null)
+})
+
+test('limite de tentativas é opt-in e 429 não é repetido no transporte institucional',()=>{
+ const code=`import {configureCollectionBudget,collectionUsage,collectionFailureCategory,readCollectionPage} from './packages/collectors/camara/index.ts';
+ configureCollectionBudget({deadline:Date.now()+150000,maxRequests:12,maxBytes:6*1024*1024,maxAttempts:1});
+ try{await readCollectionPage({kind:'politician',year:2026})}catch(e){console.log(JSON.stringify({reason:collectionFailureCategory(e),usage:collectionUsage()}))}`
+ for(const [scenario,reason] of [['ABORT_ERR','timeout'],['ENOTFOUND','dns'],['retry','http_429']]){
+  const run=spawnSync(process.execPath,['--import','./tests/fixtures/pilot-source-budget.mjs','--input-type=module','-e',code],{
+   cwd:fileURLToPath(new URL('..',import.meta.url)),encoding:'utf8',timeout:15000,env:{TEST_SOURCE_FAILURE:scenario}
+  })
+  assert.equal(run.status,0,run.stderr)
+  assert.deepEqual(JSON.parse(run.stdout),{reason,usage:{requests:1,bytes:0}})
+ }
+})
+
+test('429 encerra toda a rodada institucional sem novo pedido nem manifesto vazio',()=>{
+ const code=`import {configureCollectionBudget,collectionUsage} from './packages/collectors/camara/index.ts';
+ import {runInstitutionalR2,projectInstitutionalPage} from './scripts/storage/collect-institutional-r2.ts';
+ const deadline=Date.now()+240000;
+ configureCollectionBudget({deadline:deadline-90000,maxRequests:12,maxBytes:6*1024*1024,maxAttempts:1});
+ let saved;
+ const result=await runInstitutionalR2({read:async()=>null,fetch:projectInstitutionalPage,write:async()=>{throw Error('unexpected write')},
+ save:async(body,etag)=>{if(etag!==null)throw Error('unexpected version');saved=body}},deadline,new Date('2026-12-23T00:00:00Z'));
+ console.log(JSON.stringify({result,usage:collectionUsage(),saved:{pages:saved.pages,lane:saved.lane,publications:saved.publications}}))`
+ const run=spawnSync(process.execPath,['--import','./tests/fixtures/pilot-source-budget.mjs','--input-type=module','-e',code],{
+  cwd:fileURLToPath(new URL('..',import.meta.url)),encoding:'utf8',timeout:15000,env:{TEST_SOURCE_FAILURE:'retry'}
+ })
+ assert.equal(run.status,0,run.stderr)
+ const {result,usage,saved}=JSON.parse(run.stdout)
+ assert.equal(result.status,'source_rate_limited')
+ assert.equal(result.failed,true)
+ assert.deepEqual(usage,{requests:1,bytes:0})
+ assert.deepEqual(saved,{pages:0,lane:1,publications:[]})
 })

@@ -1,5 +1,14 @@
 # Continuidade — ObservaBR
 
+## 24/12/2026 — Resiliência da coleta institucional (correção proposta)
+
+Na main 6c37f27, os runs institucionais agendados #5 e #7 confirmaram oito páginas e 617 linhas de cadastro/proposição; #4, #6 e #8 falharam em `request_guard` sem novas páginas (#8 reportou fila nominal 5, 20 páginas acumuladas). A coleta financeira #82 confirmou oito páginas e 646 linhas de origem; job do Supabase pulado por desenho. Os logs antigos não discriminam qual orçamento nem a causa de transporte. O código consumia até três tentativas de 30/40/50 s numa única página dentro de 150 s reservados à fonte, permitindo que uma falha transitória consumisse quase toda a rodada.
+
+A correção limita a uma tentativa de até 30 s por página somente neste coletor, respeita Retry-After, encerra a rodada em 429, mantém os demais limites e deixa o próximo cron retomar os recortes pendentes. Sem página confirmada, persiste somente a preferência de fila e, quando aplicável, reordena IDs nominais pendentes, preservando contadores, páginas, hashes e sem manifesto vazio; uma falha de R2 permanece fechada. Resumo distingue causa segura, limite, fila e uso da fonte; corrige retorno do SHA e bytes confirmados do manifesto atual. [Contrato e rollback](R2_INSTITUTIONAL_COLLECTION.md).
+
+Typecheck, build, 149 testes aprovados, 27 ignorados por ambiente e auditoria de produção sem vulnerabilidades conhecidas. Uma consulta oficial somente leitura falhou por DNS no ambiente local (uma tentativa; nenhuma escrita). CI e primeira rodada automática pós-merge pendentes. Nenhum deploy, disparo manual, mudança de cron, limite acumulado, chave R2, Supabase ou publicação de novos tipos. Para reverter, reverter PR; o schema v1 permanece compatível.
+
+
 ## 23/12/2026 — Coleta institucional privada R2 em revisão
 
 Branch feat/coleta-institucional-r2 sobre 549e0cb. [Contrato, limites, testes e reversão](R2_INSTITUTIONAL_COLLECTION.md): coleta privada dos tipos cadastro, proposições, votações e nominais com fila própria, manifesto e ETag; sem alteração no financeiro ou no Supabase. O novo workflow tem gate de cron desligado por padrão. Próximos passos: CI, revisão, piloto real privado e depois catálogo/leitura pública. O ensaio de amostra oficial local foi inconclusivo por DNS.
