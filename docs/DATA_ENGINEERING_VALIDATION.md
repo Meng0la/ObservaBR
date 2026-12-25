@@ -1,5 +1,11 @@
 # Engenharia de dados — validação em andamento
 
+## 25/12/2026 — Cadastro institucional por período (em revisão)
+
+Rodadas #10 e #11 confirmaram quatro páginas cada, com falha parcial na fila 1. Os resumos antigos omitem a página. Na consulta oficial de 2026, página 6, HTTP 200, reproduzimos a colisão de nomes com ID e URI idênticos. Na mesma resposta, a projeção privada corrigida conservou 100 posições e 79 IDs, com próxima página 7. Só admite variação de nome com URI canônica correspondente ao ID e demais campos iguais, exceto sigla partidária. O primeiro nome projetado é referência à primeira posição, sem presunção de atualidade. Bytes e posições permanecem privados. O resumo inclui ano, página, etapa e status HTTP de falha quando disponível.
+
+Validação local: 151 testes passaram, 27 ignorados, zero falhas. Typecheck e build passaram (aviso de tamanho de chunk), auditoria de produção sem vulnerabilidades. Sem migration, deploy ou escrita remota de dados. Após revisão, acompanhar a próxima rodada agendada e validar avanço da fila pelo checkpoint condicional. Para reverter, desfazer o commit mantendo objetos e cursor.
+
 ## 23/12/2026 — Coleta institucional privada no R2
 
 [Contrato da etapa](R2_INSTITUTIONAL_COLLECTION.md). Quatro tipos institucionais, bytes oficiais e projeção em objetos privados, manifesto com confirmação condicional, orçamento e checkpoint separados do financeiro. Testes simulados de retomada/falhas e segregação aprovados; consulta à fonte real não confirmada por EAI_AGAIN no ambiente local. Sem escrita remota, deploy, alteração de agenda ou publicação de registros.

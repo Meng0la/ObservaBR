@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto'
 import {readFile} from 'node:fs/promises'
 import {spawnSync} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
-import {CollectionBudgetExceeded,collectionUrl,type Task} from '../packages/collectors/camara/index.ts'
+import {RemoteFailure,CollectionBudgetExceeded,collectionUrl,type Task} from '../packages/collectors/camara/index.ts'
 import {projectInstitutionalPage,runInstitutionalR2} from '../scripts/storage/collect-institutional-r2.ts'
 
 const now=new Date('2026-12-23T00:00:00Z')
@@ -162,7 +162,7 @@ test('nominal com timeout fica pendente, os próximos IDs não são descartados'
  }
  const first=await runInstitutionalR2(f.ports,deadline(),now)
  assert.equal(first.failed,true)
- assert.deepEqual(first.sourceFailures,[{lane:5,kind:'ballot',reason:'timeout'}])
+ assert.deepEqual(first.sourceFailures,[{lane:5,kind:'ballot',year:2026,page:1,stage:'source',httpStatus:null,reason:'timeout'}])
  const current=f.checkpoint()!.body as Parameters<typeof f.ports.save>[0]
  assert.deepEqual(current.pendingBallots,['456-2','456-1'])
  assert.equal(current.pages,prev.pages+first.pages)
@@ -215,4 +215,44 @@ test('429 encerra toda a rodada institucional sem novo pedido nem manifesto vazi
  assert.equal(result.failed,true)
  assert.deepEqual(usage,{requests:1,bytes:0})
  assert.deepEqual(saved,{pages:0,lane:1,publications:[]})
+})
+
+test('cadastro privado conserva nomes históricos somente com URI oficial do mesmo ID',async()=>{
+ const task:Task={kind:'politician',year:2026,roster:'period'}
+ const row={...samples.politician[0],uri:'https://dadosabertos.camara.leg.br/api/v2/deputados/123'}
+ const variant={...row,nome:'Nome anterior'}
+ const read=(raw:Buffer,t=task)=>projectInstitutionalPage(t,6,async()=>({page:6,url:collectionUrl(t,6).href,raw}))
+ const raw=envelope([row,variant],true)
+ const file=await read(raw)
+ const body=JSON.parse(file.bytes.toString())
+ assert.deepEqual([file.rows,file.projected,file.next,file.ids],[2,1,true,['123']])
+ assert.deepEqual(Buffer.from(body.rawBase64,'base64'),raw)
+ assert.deepEqual(body.observations.map((o:{field:string})=>o.field),['/dados/0','/dados/1'])
+ assert.equal(body.records[0].data.party,null)
+ await assert.rejects(read(raw,{kind:'politician',year:2026}))
+ for(const change of [{uri:undefined},{uri:row.uri+'4'},{siglaUf:'DF'},{nome:''}]){
+  await assert.rejects(read(envelope([row,{...variant,...change}])))
+ }
+})
+
+test('diagnóstico seguro e retomada da mesma página histórica',async()=>{
+ for(const stage of ['source','json','contract','pagination']){
+  const f=fixture(), fetch=f.ports.fetch
+  f.ports.fetch=async(task,page)=>{
+   if(task.roster!=='period')return fetch(task,page)
+   if(stage==='source')throw new RemoteFailure(400,0)
+   const raw=stage==='json'?Buffer.from('private-marker'):stage==='contract'?envelope([{nome:'private-marker'}]):envelope([],true)
+   return projectInstitutionalPage(task,page,async()=>({page,url:collectionUrl(task,page).href,raw}))
+  }
+  const result=await runInstitutionalR2(f.ports,deadline(),now)
+  assert.deepEqual(result.sourceFailures,[{lane:1,kind:'politician',year:2026,page:1,reason:'other',stage,httpStatus:stage==='source'?400:null}])
+  assert.doesNotMatch(JSON.stringify(result),/private-marker/)
+  const retries:number[]=[]
+  f.ports.fetch=async(task,page)=>{
+   if(task.roster==='period')retries.push(page)
+   return fetch(task,page)
+  }
+  await runInstitutionalR2(f.ports,deadline(),now)
+  assert.deepEqual(retries,[1])
+ }
 })
