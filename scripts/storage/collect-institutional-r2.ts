@@ -1,6 +1,6 @@
 import {createHash,randomUUID} from 'node:crypto'
 import {z} from 'zod'
-import {collectionUrl,collectionUsage,collectionFailureCategory,configureCollectionBudget,CollectionBudgetExceeded,parsePage,readCollectionPage,type Task} from '../../packages/collectors/camara/index.ts'
+import {RemoteFailure,collectionUrl,collectionUsage,collectionFailureCategory,configureCollectionBudget,CollectionBudgetExceeded,parsePage,readCollectionPage,type Task} from '../../packages/collectors/camara/index.ts'
 import {r2InstitutionalCheckpoint,r2PageWriter} from '../../packages/scout/r2-first.ts'
 import type {StoredObject} from './ingest-manifest.ts'
 
@@ -28,7 +28,19 @@ const cursor=z.object({
 type Cursor=z.infer<typeof cursor>
 type Work={task:Task,page:number,lane:number}
 type Page=Awaited<ReturnType<typeof projectInstitutionalPage>>
-type SourceFailure={lane:number,kind:Task['kind'],reason:ReturnType<typeof collectionFailureCategory>}
+class ValidationFailure extends Error {
+ readonly stage: 'json'|'contract'|'pagination'
+ constructor(stage: ValidationFailure['stage']){
+  super('Resposta institucional inválida')
+  this.stage=stage
+ }
+}
+function diagnostic(work:Work,error:unknown){
+ const status=error instanceof RemoteFailure && Number.isInteger(error.status) && error.status>=100 && error.status<=599 ? error.status : null
+ return {lane:work.lane,kind:work.task.kind,year:work.task.year,page:work.page,
+  stage:error instanceof ValidationFailure?error.stage:'source',httpStatus:status}
+}
+type SourceFailure=ReturnType<typeof diagnostic>&{kind:Task['kind'],reason:ReturnType<typeof collectionFailureCategory>}
 type Guard={lane:number,limit:'deadline'|'requests'|'bytes'|'retry_wait'|'unknown',lastFailure:ReturnType<typeof collectionFailureCategory>|null}
 // A failed nominal is still pending. Move it behind the other IDs from the same
 // official page so a single slow/unavailable vote does not block its neighbors.
@@ -86,9 +98,14 @@ export async function projectInstitutionalPage(task:Task,page:number,read=readCo
  const expected=collectionUrl(task,page).href
  const source=await read(task,page)
  if(source.page!==page||source.url!==expected||!source.raw.length||source.raw.length>sourceLimit)throw Error('Resposta fora do recorte')
- const parsed=parsePage(source.raw,task,page,expected)
+ let parsed
+ try{
+  parsed=parsePage(source.raw,task,page,expected,false,true)
+ }catch(error){
+  throw new ValidationFailure(error instanceof SyntaxError?'json':'contract')
+ }
  const limit=task.kind==='ballot'?1200:100
- if(parsed.sourceRows>limit||(parsed.next&&(task.kind==='ballot'||parsed.sourceRows===0)))throw Error('Paginação institucional inválida')
+ if(parsed.sourceRows>limit||(parsed.next&&(task.kind==='ballot'||parsed.sourceRows===0)))throw new ValidationFailure('pagination')
  const ids=parsed.records.map(r=>r.id)
  if(task.kind==='politician')ids.forEach(v=>id.parse(v))
  if(task.kind==='proposal'&&parsed.records.some(r=>Number(r.data.year)!==task.year))throw Error('Ano de proposição fora do recorte')
@@ -150,12 +167,12 @@ export async function runInstitutionalR2(p:Ports,deadline:number,now=new Date())
      // The budget applies to the whole source. Do not issue more requests;
      // retain every page/ID and allow another lane to start next round.
      c=deferSource(c,work,lastFailure!==null)
-     if(lastFailure){failed=true;deferred.add(work.lane);sourceFailures.push({lane:work.lane,kind:work.task.kind,reason:lastFailure})}
+     if(lastFailure){failed=true;deferred.add(work.lane);sourceFailures.push({...diagnostic(work,error),reason:lastFailure})}
      break
     }
     const reason=collectionFailureCategory(error)
     failed=true;status='interrupted';deferred.add(work.lane)
-    sourceFailures.push({lane:work.lane,kind:work.task.kind,reason})
+    sourceFailures.push({...diagnostic(work,error),reason})
     c=deferSource(c,work,true)
     if(reason==='http_429'){status='source_rate_limited';break}
     // Do not consume the whole run with retries on one lane. A failed page

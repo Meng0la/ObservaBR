@@ -1,5 +1,11 @@
 # Continuidade — ObservaBR
 
+## 25/12/2026 — Cadastro institucional por período (em revisão)
+
+Rodadas #10 e #11 confirmaram quatro páginas cada, com falha parcial na fila 1. Os resumos antigos omitem a página. Na consulta oficial de 2026, página 6, HTTP 200, reproduzimos a colisão de nomes com ID e URI idênticos. Na mesma resposta, a projeção privada corrigida conservou 100 posições e 79 IDs, com próxima página 7. Só admite variação de nome com URI canônica correspondente ao ID e demais campos iguais, exceto sigla partidária. O primeiro nome projetado é referência à primeira posição, sem presunção de atualidade. Bytes e posições permanecem privados. O resumo inclui ano, página, etapa e status HTTP de falha quando disponível.
+
+Validação local: 151 testes passaram, 27 ignorados, zero falhas. Typecheck e build passaram (aviso de tamanho de chunk), auditoria de produção sem vulnerabilidades. Sem migration, deploy ou escrita remota de dados. Após revisão, acompanhar a próxima rodada agendada e validar avanço da fila pelo checkpoint condicional. Para reverter, desfazer o commit mantendo objetos e cursor.
+
 ## 24/12/2026 — Resiliência da coleta institucional (correção proposta)
 
 Na main 6c37f27, os runs institucionais agendados #5 e #7 confirmaram oito páginas e 617 linhas de cadastro/proposição; #4, #6 e #8 falharam em `request_guard` sem novas páginas (#8 reportou fila nominal 5, 20 páginas acumuladas). A coleta financeira #82 confirmou oito páginas e 646 linhas de origem; job do Supabase pulado por desenho. Os logs antigos não discriminam qual orçamento nem a causa de transporte. O código consumia até três tentativas de 30/40/50 s numa única página dentro de 150 s reservados à fonte, permitindo que uma falha transitória consumisse quase toda a rodada.

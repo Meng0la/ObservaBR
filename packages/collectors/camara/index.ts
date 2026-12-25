@@ -190,7 +190,7 @@ function archiveMonetaryVariants(positions: readonly {row:Row;record:PublicRecor
 }
 const canonical=(v:unknown):unknown=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Object.keys(v).sort().map(k=>[k,canonical((v as Row)[k])]):v
 
-export function parsePage(raw: Buffer, task: Task, page: number, url: string, archiveAmounts=false) {
+export function parsePage(raw: Buffer, task: Task, page: number, url: string, archiveAmounts=false, privateRoster=false) {
   const body = object(JSON.parse(raw.toString('utf8')))
   if (!Array.isArray(body.dados) || !Array.isArray(body.links)) throw Error('Envelope da Câmara inválido')
   const records:PublicRecord[]=[]
@@ -212,7 +212,13 @@ export function parsePage(raw: Buffer, task: Task, page: number, url: string, ar
     }
     // Dated rosters may repeat the same institutional person with different parties.
     // Keep every source position; never select one of these as current affiliation.
-    const identityRow=task.kind==='politician'&&task.roster==='period'?Object.fromEntries(Object.entries(row).filter(([key])=>key!=='siglaPartido')):row
+    // Only the private archive can retain name variants. Require the exact
+    // official ID resource on both rows and compare every other field.
+    const period=task.kind==='politician'&&task.roster==='period'
+    const pinned=privateRoster && /^[1-9]\d{0,12}$/.test(record.id) &&
+      row.uri==='https://dadosabertos.camara.leg.br/api/v2/deputados/'+record.id
+    const identityRow=period?Object.fromEntries(Object.entries(row).filter(([key])=>
+      key!=='siglaPartido' && !(pinned && key==='nome'))):row
     const fingerprint=JSON.stringify(canonical(identityRow))
     const rawFingerprint=JSON.stringify(canonical(row))
     observations.push({id:record.id,field:record.field})
@@ -244,7 +250,7 @@ export function configureCollectionBudget(config?:BudgetConfig) {
 }
 export function collectionUsage(){return {requests:budget?.requests??0,bytes:budget?.bytes??0}}
 
-class RemoteFailure extends Error {
+export class RemoteFailure extends Error {
   readonly status: number
   readonly retryAfter: number
   constructor(status: number, retryAfter: number) {
