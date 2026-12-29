@@ -1,5 +1,11 @@
 # Engenharia de dados — validação em andamento
 
+## 29/12/2026 — Painel de despesas (em revisão)
+
+[Contrato e ensaio](R2_EXPENSE_API.md). Na base 303edd6, coletas agendadas institucional #27 e geral #101 passaram. Render indicava 549e0cb. Uma leitura pública de 2026 esgotou 20 s sem resposta. O serviço negou acesso a pg_indexes. As migrations definem chaves (kind,id) e (kind,alias_id). Sem confirmação do plano remoto ou reprodução local de 57014.
+
+PostgreSQL 19 local, 80 mil registros e 30 mil candidatos sintéticos, três pares via Fastify inject sem cache. Tempos anteriores de 1206, 873 e 862 ms e novos de 515, 515 e 422 ms. HTTP 200, 109.998 registros, uma pendência, soma de 1.099.970,00 e queda de 10,00 após novo alias em consulta filtrada. Ensaio sem rede externa, RLS ou concorrência representativa. Suíte com 152 aprovados, 27 ignorados, nenhuma falha. Typecheck, build com aviso de tamanho e auditoria de produção passaram. Sem migration ou deploy. Próximo passo é conferir latência e integridade após revisão.
+
 ## 25/12/2026 — Cadastro institucional por período (em revisão)
 
 Rodadas #10 e #11 confirmaram quatro páginas cada, com falha parcial na fila 1. Os resumos antigos omitem a página. Na consulta oficial de 2026, página 6, HTTP 200, reproduzimos a colisão de nomes com ID e URI idênticos. Na mesma resposta, a projeção privada corrigida conservou 100 posições e 79 IDs, com próxima página 7. Só admite variação de nome com URI canônica correspondente ao ID e demais campos iguais, exceto sigla partidária. O primeiro nome projetado é referência à primeira posição, sem presunção de atualidade. Bytes e posições permanecem privados. O resumo inclui ano, página, etapa e status HTTP de falha quando disponível.

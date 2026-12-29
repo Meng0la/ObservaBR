@@ -1,5 +1,15 @@
 # Despesas da coleta direta na consulta pública
 
+## 29/12/2026 — Painel anual em revisão
+
+A inicialização automática separa o progresso interno da versão publicada. Enquanto houver blocos pendentes, as rotas leem a última versão completa validada no processo. Na ausência dela, o painel responde 503 sem total, com Retry-After de 10 segundos e no-store. O índice continua disponível nas demais rotas conforme seus avisos de cobertura. R2_EXPENSE_FEED_LOADING indica progresso intermediário. A base fixa sem atualização automática continua válida após conferência. Concluir a leitura do inventário não implica cobertura integral da Câmara.
+
+A conferência de carga envia somente IDs. O painel envia ao PostgreSQL arrays parametrizados de IDs, titulares, meses, categorias, datas de arquivo e valores decimais do ano selecionado. Os dois caminhos consultam IDs e aliases de todos os anos no momento da consulta. O SQL preserva NUMERIC, conciliação CEAP no índice, pendências, limites e timestamps. O detalhe continua usando a projeção rastreável, com hashes e posição. O painel não recebe chaves privadas. A seleção reaproveita uma única materialização. Risco residual de memória durante a recuperação com duas versões e de latência sob concorrência.
+
+Para repetir o ensaio, usar PostgreSQL local descartável vazio em 127.0.0.1 porta 54678, banco e usuário postgres, e executar `node tests/dashboard-scale.mjs --local-test`. A transação cria um esquema isolado e termina em rollback. A criação falha se o esquema já existir. Conferir contagem, total, pendência, mês, ranking e novo alias com filtro.
+
+Após revisão e autorização, publicar apenas a API sem migration. Acompanhar o fim da recuperação e conferir painel com e sem categoria, contagem do acervo, erros 57014 e latência. Reverter ao artefato anterior se houver diferença contábil ou regressão. A reversão volta a permitir totais durante a carga inicial.
+
 ## Atualização automática após o piloto de 23/12/2026
 
 O mantenedor autorizou automatizar a publicação a cada rodada. A [prévia 51388079679](https://github.com/Meng0la/ObservaBR/actions/runs/51388079679) confirmou oito páginas e 738 linhas do lote inicial. Naquela leitura, 279 já correspondiam a IDs ou aliases, 459 eram inéditas e a união calculada foi de 79.560 despesas. A consulta pública calcula a contagem atual a cada leitura. O código usa o digest da prévia como referência da primeira carga. Não há aprovação manual de novos hashes.

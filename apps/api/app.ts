@@ -1,5 +1,5 @@
 import Fastify from 'fastify'
-import {expenseSource,type ExpenseBatch} from './storage-ingest.ts'
+import {dashboardArchive,expenseSource,type ExpenseBatch} from './storage-ingest.ts'
 import {collectMetrics} from './operational-metrics.ts'
 import helmet from '@fastify/helmet'
 import limiter from '@fastify/rate-limit'
@@ -109,20 +109,21 @@ export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetai
   const dashboardFallbackMs=15*60_000
   const dashboardCache=new Map<string,{at:number,data:Record<string,unknown>}>()
   const dashboardPending=new Map<string,Promise<Record<string,unknown>>>()
-  async function readExpenseDashboard(ingest:ExpenseBatch|null|undefined,year:number,category?:string){
+  async function readExpenseDashboard(ingest:ExpenseBatch|undefined,year:number,category?:string){
     let client:pg.PoolClient|undefined
     try{
       client=await db.connect()
       await client.query('begin read only')
       await client.query("set local statement_timeout='12s'")
-      const source=expenseSource(ingest??undefined,3,{year})
+      const archive=dashboardArchive(ingest,year)
       const {rows}=await client.query<Record<string,unknown>>(`
-        ${source.prefix?source.prefix+',':'with'} expenses as materialized (
+        with expenses as materialized (
           select owner,data->>'month' as month,collected_at,verified_at,
             ${expenseCategorySql} as category,
             ${effectiveAmount} as amount
           from records where kind='expense' and data->>'year'=$1
-        ), selected as materialized (
+          ${archive.sql}
+        ), selected as not materialized (
           select * from expenses where $2::text is null or category=$2
         ), ranking as (
           select owner,sum(amount) as total,count(*) filter(where amount is null)::int as pending
@@ -143,15 +144,18 @@ export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetai
         from (select count(*)::int as records,count(*) filter(where amount is null)::int as pending,
           sum(amount)::text as total,max(collected_at) as "lastCollected",max(verified_at) as "lastVerified"
           from selected) stats
-      `,[String(year),category??null,...source.args])
+      `,[String(year),category??null,...archive.args])
       await client.query('commit')
-      return ingest===null?{...rows[0],expenseArchive:{status:'unavailable'}}:rows[0]
+      return rows[0]
     }catch(error){if(client)await client.query('rollback');throw error}
     finally{client?.release()}
   }
   api.get('/api/expenses/dashboard',{config:{rateLimit:{max:12,timeWindow:'1 minute'}}},async(request,reply)=>{
     const {year,category}=z.object({year:expenseYear,category:expenseCategory.optional()}).strict().parse(request.query)
     const ingest=snapshot()
+    // null means the configured feed has no complete verified snapshot yet.
+    if(ingest===null)return reply.code(503).header('Retry-After','10').header('Cache-Control','no-store')
+      .send({error:'Acervo complementar temporariamente indisponível'})
     const key=JSON.stringify([ingest?.pin,year,category??null])
     const cached=dashboardCache.get(key)
     const age=cached?Date.now()-cached.at:Infinity

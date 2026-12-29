@@ -144,6 +144,50 @@ export async function loadUpdates(env:NodeJS.ProcessEnv,previous:FeedState,signa
  return applyUpdates(previous,await readPrivate(env,signal,previous))
 }
 
+// Apply to every read, across all years. Scout may have indexed a candidate
+// under its original ID or an alias since the last R2 verification.
+const excludeIndexed=`where not exists(select 1 from observabr.records b where b.kind='expense' and b.id=r.id)
+   and not exists(select 1 from observabr.record_aliases a where a.kind='expense' and a.alias_id=r.id)`
+
+export function archiveCount(batch:ExpenseBatch){
+ const ids=batch.pages.flatMap(page=>page.rows.map(row=>row.id))
+ if(!ids.length)throw Error('empty_archive')
+ return {sql:`select count(*)::int as n from unnest($1::text[]) as r(id) ${excludeIndexed}`,args:[ids]}
+}
+
+// Only validated, deduplicated and non-quarantined projections reach this path.
+// Typed arrays expose the row count to PostgreSQL without rebuilding records,
+// search text, URLs or JSONB. Preserve decimal strings up to the NUMERIC cast.
+export function dashboardArchive(batch:ExpenseBatch|undefined,year:number){
+ const ids:string[]=[],owners:string[]=[],months:number[]=[],categories:string[]=[],dates:string[]=[]
+ const net:(string|null)[]=[],gross:(string|null)[]=[],withheld:(string|null)[]=[]
+ for(const page of batch?.pages??[]){
+  if(page.year!==year)continue
+  for(const row of page.rows){
+   ids.push(row.id)
+   owners.push(page.owner)
+   months.push(row.month)
+   categories.push(row.category)
+   dates.push(page.archivedAt)
+   net.push(row.reportedNet)
+   gross.push(row.gross)
+   withheld.push(row.withheld)
+  }
+ }
+ if(!batch||!ids.length)return {sql:'',args:[]}
+ return {
+  sql:`union all
+   select r.owner,r.month::text,r.archived,$11::timestamptz,
+    coalesce(nullif(btrim(r.category),''),'Sem categoria'),
+    case when r.net=r.gross-r.withheld then r.net end
+   from unnest($3::text[],$4::text[],$5::int[],$6::text[],$7::timestamptz[],
+    $8::numeric(18,2)[],$9::numeric(18,2)[],$10::numeric(18,2)[])
+    as r(id,owner,month,category,archived,net,gross,withheld)
+   ${excludeIndexed}`,
+  args:[ids,owners,months,categories,dates,net,gross,withheld,batch.verifiedAt]
+ }
+}
+
 // The batch is a query parameter. No table, temporary relation or write permission is needed.
 // Repeat the anti-joins on each read, including when the Scout indexed an ID after startup.
 type Scope={owner?:string,year?:number,id?:string,month?:number,from?:string,to?:string}
@@ -166,8 +210,7 @@ export function expenseSource(batch:ExpenseBatch|undefined,index:number,scope:Sc
   from jsonb_to_recordset($${index}::jsonb) as p(owner text,year int,run text,url text,"sourceSha256" text,"archivedAt" timestamptz,rows jsonb)
   cross join lateral jsonb_to_recordset(p.rows) as r(id text,category text,date date,month int,field text,
     "reportedNet" numeric(18,2),gross numeric(18,2),withheld numeric(18,2))
-  where not exists(select 1 from observabr.records b where b.kind='expense' and b.id=r.id)
-   and not exists(select 1 from observabr.record_aliases a where a.kind='expense' and a.alias_id=r.id)
+  ${excludeIndexed}
  ), records as not materialized (
   select kind,id,owner,title,date,amount,data,source_url,api_url,sha256,collected_at,verified_at,field,collector_version,search_text
     from observabr.records

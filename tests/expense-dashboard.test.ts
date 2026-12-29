@@ -124,3 +124,15 @@ test('totais e registros compartilham competência, categoria, representante e c
     assert.equal((await api.inject('/api/records?'+invalid)).statusCode,400)
   }
 })
+
+test('painel não publica totais do índice enquanto o acervo está carregando',async t=>{
+ let calls=0
+ const api=await app({connect:async()=>{calls++;throw Error()}} as unknown as pg.Pool,undefined,undefined,undefined,()=>null)
+ t.after(()=>api.close())
+ const response=await api.inject('/api/expenses/dashboard?year=2026')
+ assert.equal(response.statusCode,503)
+ assert.equal(response.headers['retry-after'],'10')
+ assert.equal(response.headers['cache-control'],'no-store')
+ assert.equal(response.json().total,undefined)
+ assert.equal(calls,0)
+})

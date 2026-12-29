@@ -1,5 +1,13 @@
 # Roteiro de implementação
 
+## 29/12/2026 — Entregas propostas, em ordem de prioridade
+
+1. **P0 · Desempenho e acervo.** Validar o painel após recuperação, medir p95 e cancelamentos por rota sem parâmetros pessoais. Conferir índices e plano estimado com o papel de leitura antes de propor alterações ao banco. Comparar totais do mesmo recorte com o livro de despesas.
+2. **P0 · Segurança.** Testar em ambiente isolado a recusa de leitura de objetos privados e de escrita pelo leitor. Conferir retenção e ausência de dados pessoais em logs e exportações.
+3. **P1 · Fontes oficiais e metodologia.** Reconciliar uma amostra por ID e competência com a Câmara, aplicar critérios idênticos a todos e publicar denominadores, pendências e limites. Separar evidência documental de inferência, sem atribuir irregularidade por divergência.
+4. **P1 · Experiência do cidadão.** Distinguir carregamento, cobertura parcial e recorte vazio. Testar por teclado e celular o caminho do total ao comprovante com data e origem.
+5. **P2 · OCR e evidências.** Avaliar amostra autorizada em isolamento com hash, página, revisão humana e métricas de erro. Conferir licença, supressão e retenção antes de qualquer distribuição.
+
 ## 23/12/2026 — Próxima decisão operacional
 
 A primeira versão está publicada. O [ensaio dos complementos](INTELLIGENCE_VALIDATION_2.md) cobre o cadastro atual, OCR e leituras institucionais. Revisar divergências por ID antes de atualizar o índice. Medir OCR em isolamento, adjudicar a amostra documental e confirmar licença e retenção antes de distribuir documentos ou ampliar monitoramento.
