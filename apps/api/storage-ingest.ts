@@ -158,12 +158,14 @@ export function archiveCount(batch:ExpenseBatch){
 // Only validated, deduplicated and non-quarantined projections reach this path.
 // Typed arrays expose the row count to PostgreSQL without rebuilding records,
 // search text, URLs or JSONB. Preserve decimal strings up to the NUMERIC cast.
-export function dashboardArchive(batch:ExpenseBatch|undefined,year:number){
+export function dashboardArchive(batch:ExpenseBatch|undefined,year:number,month?:number){
  const ids:string[]=[],owners:string[]=[],months:number[]=[],categories:string[]=[],dates:string[]=[]
  const net:(string|null)[]=[],gross:(string|null)[]=[],withheld:(string|null)[]=[]
  for(const page of batch?.pages??[]){
   if(page.year!==year)continue
   for(const row of page.rows){
+   // Filter only after full-batch deduplication and quarantine.
+   if(month!==undefined&&row.month!==month)continue
    ids.push(row.id)
    owners.push(page.owner)
    months.push(row.month)

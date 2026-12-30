@@ -30,13 +30,14 @@ const sortFields={
 } as const
 const sort=z.enum(['name-asc','name-desc','date-asc','date-desc','amount-asc','amount-desc'])
 const expenseYear=z.coerce.number().int().min(2008).max(new Date().getUTCFullYear())
+const expenseMonth=z.coerce.number().int().min(1).max(12)
 const expenseCategory=z.string().trim().min(1).max(250)
 const expenseCategorySql="coalesce(nullif(btrim(data->>'category'),''),'Sem categoria')"
 const search=z.object({
   q:z.string().trim().max(150).default(''),kind:kinds.optional(),owner:id.optional(),voteId:id.optional(),vote:z.string().min(1).max(80).optional(),
   uf:z.string().regex(/^[A-Z]{2}$/).optional(),from:z.iso.date().optional(),to:z.iso.date().optional(),
   party:z.string().trim().min(1).max(80).optional(),sort:sort.optional(),
-  year:expenseYear.optional(),month:z.coerce.number().int().min(1).max(12).optional(),category:expenseCategory.optional(),
+  year:expenseYear.optional(),month:expenseMonth.optional(),category:expenseCategory.optional(),
   archive:z.literal('1').optional(),includeVoting:z.literal('1').optional(),
   topic:z.string().trim().min(2).max(120).optional(),
   proposalObjectId:z.string().regex(/^[1-9]\d{0,12}$/).optional(),
@@ -115,19 +116,22 @@ export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetai
   const dashboardFallbackMs=15*60_000
   const dashboardCache=new Map<string,{at:number,data:Record<string,unknown>}>()
   const dashboardPending=new Map<string,Promise<Record<string,unknown>>>()
-  async function readExpenseDashboard(ingest:ExpenseBatch|undefined,year:number,category?:string){
+  async function readExpenseDashboard(ingest:ExpenseBatch|undefined,year:number,category?:string,month?:number){
     let client:pg.PoolClient|undefined
     try{
       client=await db.connect()
       await client.query('begin read only')
       await client.query("set local statement_timeout='12s'")
-      const archive=dashboardArchive(ingest,year)
+      const archive=dashboardArchive(ingest,year,month)
+      const args:unknown[]=[String(year),category??null,...archive.args]
+      if(month!==undefined)args.push(String(month))
+      const period=month===undefined?'':" and data->>'month'=$"+args.length
       const {rows}=await client.query<Record<string,unknown>>(`
         with expenses as not materialized (
           select owner,data->>'month' as month,collected_at,verified_at,
             ${expenseCategorySql} as category,
             ${effectiveAmount} as amount
-          from records where kind='expense' and data->>'year'=$1
+          from records where kind='expense' and data->>'year'=$1${period}
           ${archive.sql}
         ), totals as materialized (
           -- Aggregate in one pass. Only the small set of summaries is reused.
@@ -159,21 +163,21 @@ export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetai
           (select coalesce(jsonb_agg(jsonb_build_object('owner',r.owner,'name',p.title,'total',r.total::text,'pending',r.pending)
             order by r.total desc,r.owner),'[]') from ranking r left join records p on p.kind='politician' and p.id=r.owner) as ranking
         from totals where mask=7
-      `,[String(year),category??null,...archive.args])
+      `,args)
       await client.query('commit')
-      return rows[0]
+      return month===undefined?rows[0]:{...rows[0],month}
     }catch(error){if(client)await client.query('rollback');throw error}
     finally{client?.release()}
   }
   api.get('/api/expenses/dashboard',{config:{rateLimit:{max:12,timeWindow:'1 minute'}}},async(request,reply)=>{
-    const {year,category}=z.object({year:expenseYear,category:expenseCategory.optional()}).strict().parse(request.query)
+    const {year,month,category}=z.object({year:expenseYear,month:expenseMonth.optional(),category:expenseCategory.optional()}).strict().parse(request.query)
     const ingest=snapshot()
     // A failed refresh may change coverage without changing the cache pin.
     const status=stateOf(ingest)
     if(status!=='ready')reply.header('Cache-Control','no-store')
     const present=(data:Record<string,unknown>)=>status==='ready'?data:
       {...data,expenseArchive:{status,partial:true}}
-    const key=JSON.stringify([ingest?.pin,year,category??null])
+    const key=JSON.stringify([ingest?.pin,year,month??null,category??null])
     const cached=dashboardCache.get(key)
     const age=cached?Date.now()-cached.at:Infinity
     if(cached&&age<dashboardFreshMs)return present(cached.data)
@@ -186,7 +190,7 @@ export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetai
     let pending=dashboardPending.get(key)
     if(!pending){
       if(dashboardPending.size>=2)return fallback()??reply.code(503).header('Retry-After','1').send({error:'Consulta temporariamente ocupada'})
-      pending=readExpenseDashboard(ingest??undefined,year,category).then(data=>{
+      pending=readExpenseDashboard(ingest??undefined,year,category,month).then(data=>{
         dashboardCache.delete(key)
         if(dashboardCache.size>=32)dashboardCache.delete(dashboardCache.keys().next().value!)
         dashboardCache.set(key,{data,at:Date.now()})

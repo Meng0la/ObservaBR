@@ -1,5 +1,9 @@
 # Continuidade — ObservaBR
 
+## Painel por competência em revisão
+
+O painel mantém a consulta anual e oferece um mês de competência mesmo após falha do ano. A escolha exige confirmação e preserva o período nos links para registros. Exemplo direto `#despesas?year=2026&month=1`. A falha anual 57014 continua em aberto. Validar em revisão a navegação, os avisos de cobertura e o custo do filtro mensal. Publicar API e interface juntas ou API primeiro se aprovado. Para reverter, restaurar a interface anterior antes da API. Sem mudança de esquema ou coleta.
+
 ## 30/12/2026 — P0 do painel após recuperação (proposta)
 
 Na main ef89af6, houve dois cancelamentos 57014 com acervo pronto. O plano estimado mantém a varredura do índice público e as exclusões de IDs e aliases. A proposta calcula quatro conjuntos de agrupamento em uma passagem e reutiliza somente os resumos. [Ensaio e limites](R2_EXPENSE_API.md). Mediana local de 297 para 262 ms, sem reprodução dos 12 s. Nenhuma mudança remota. Após aprovação, conferir cancelamentos e equivalência no Render antes de considerar resolvido.

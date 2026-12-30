@@ -17,6 +17,9 @@ test('painel valida o recorte e consulta valores agregados com parâmetros',asyn
   try{
     const invalid=await api.inject('/api/expenses/dashboard?year=0')
     assert.equal(invalid.statusCode,400)
+    for(const month of ['0','13','1.5','invalid']){
+      assert.equal((await api.inject('/api/expenses/dashboard?year=2026&month='+month)).statusCode,400)
+    }
     assert.equal(calls.length,0)
     const response=await api.inject('/api/expenses/dashboard?year=2025&category=Passagens')
     assert.equal(response.statusCode,200)
@@ -69,9 +72,20 @@ test('painel compartilha a consulta ativa e usa somente a cópia recente do mesm
   assert.equal(fallback.headers['cache-control'],'no-store')
   assert.deepEqual(fallback.json(),{...dashboard,dashboardSnapshotAt:new Date(epoch).toISOString()})
   assert.equal((await api.inject(url+'&category=Passagens')).statusCode,503)
+  assert.equal((await api.inject(url+'&month=2')).statusCode,503)
   failure='42501'
   assert.equal((await api.inject(url)).statusCode,503)
   failure='57014'
+  failure=''
+  const jan=url+'&month=1'
+  assert.deepEqual((await api.inject(jan)).json(),{...dashboard,month:1})
+  failure='57014'
+  now+=61_000
+  assert.deepEqual((await api.inject(jan)).json(),{
+    ...dashboard,month:1,dashboardSnapshotAt:new Date(epoch+61_000).toISOString()
+  })
+  assert.equal((await api.inject(url+'&month=2')).statusCode,503)
+  assert.equal((await api.inject(jan+'&category=Passagens')).statusCode,503)
   now=epoch+15*60_000
   assert.equal((await api.inject(url)).statusCode,503)
 })
@@ -116,6 +130,11 @@ test('totais e registros compartilham competência, categoria, representante e c
   assert.deepEqual(adjustments.months,[{month:'2',pending:1,total:null}])
   assert.deepEqual(adjustments.ranking.map((r:{owner:string})=>r.owner),['12'])
   assert.equal(adjustments.categories.length,3)
+  const feb=(await api.inject('/api/expenses/dashboard?year=2026&month=2&category=Ajustes')).json()
+  assert.deepEqual([feb.month,feb.total,feb.records,feb.pending,feb.ranking],[2,null,1,1,[]])
+  const jan=(await api.inject('/api/expenses/dashboard?year=2026&month=1&category=Passagens')).json()
+  assert.deepEqual([jan.month,jan.total,jan.records,jan.pending,jan.ranking[0].total],[1,'75',3,1,'50'])
+  assert.deepEqual(jan.months,[months[0]])
   const url='/api/records?kind=expense&year=2026&month=1&category=Passagens&owner=10'
   const scoped=await api.inject(url)
   assert.equal(scoped.statusCode,200)

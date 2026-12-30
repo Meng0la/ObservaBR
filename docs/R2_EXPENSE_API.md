@@ -1,5 +1,9 @@
 # Despesas da coleta direta na consulta pública
 
+## Painel por competência em revisão
+
+O parâmetro opcional `month` de 1 a 12 em `/api/expenses/dashboard?year=2026&month=1` restringe o painel à competência e retorna o mês numérico. Sem esse filtro, o contrato anual permanece igual. Não somar consultas mensais para reconstruir o ano, pois registros sem competência mensal válida podem integrar o anual. O filtro atua sobre o acervo já conciliado, preservando a quarentena entre competências. Cache e consultas simultâneas distinguem versão do acervo, ano, mês e categoria. Continuam válidos os avisos de cobertura parcial e cópia datada. Cada envio consulta um único período.
+
 ## 30/12/2026 — P0 do painel após recuperação (proposta)
 
 Na main ef89af6, houve dois cancelamentos 57014 com acervo pronto. O plano estimado mantém a varredura do índice público e as exclusões de IDs e aliases. A proposta calcula quatro conjuntos de agrupamento em uma passagem e reutiliza somente os resumos. Mediana local de 297 para 262 ms, sem reprodução dos 12 s. Nenhuma mudança remota. Após aprovação, conferir cancelamentos e equivalência no Render antes de considerar resolvido.
