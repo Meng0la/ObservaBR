@@ -146,9 +146,12 @@ test('relógio automático consulta em cinco minutos, recupera fila em dez segun
  const flush=()=>new Promise<void>(resolve=>setImmediate(resolve))
  await feed.refresh()
  assert.equal(polls,1)
+ assert.equal(feed.status(),'loading')
+ assert.equal(feed.read()?.stats.candidates,739)
  t.mock.timers.tick(10000)
  await flush()
  assert.equal(polls,2)
+ assert.equal(feed.read()?.stats.candidates,740)
  t.mock.timers.tick(299999)
  await flush()
  assert.equal(polls,2)
@@ -159,4 +162,37 @@ test('relógio automático consulta em cinco minutos, recupera fila em dez segun
  t.mock.timers.tick(300000)
  await flush()
  assert.equal(polls,3)
+})
+
+test('falha na primeira carga ou entre blocos preserva apenas progresso validado',async t=>{
+ const initial=validateBatch(fixture())
+ const first=await round(0)
+ first.more=true
+ const second=await round(1,51)
+ let boot=true,fail=true
+ const feed=expenseFeed({
+  bootstrap:async()=>{if(boot)throw Error();return initial},
+  update:async previous=>applyUpdates(previous,previous.offset?second:first),
+  check:async candidate=>{
+   if(fail&&candidate.stats.candidates===740)throw Error()
+   return candidate.stats.candidates
+  }
+ },{info(){},warn(){}})
+ t.after(()=>feed.close())
+ assert.equal(feed.status(),'loading')
+ await feed.refresh()
+ assert.equal(feed.status(),'unavailable')
+ assert.equal(feed.read(),null)
+ boot=false
+ await feed.refresh()
+ assert.equal(feed.status(),'loading')
+ const checked=feed.read()
+ assert.equal(checked?.stats.candidates,739)
+ await feed.refresh()
+ assert.equal(feed.status(),'unavailable')
+ assert.equal(feed.read(),checked)
+ fail=false
+ await feed.refresh()
+ assert.equal(feed.status(),'ready')
+ assert.equal(feed.read()?.stats.candidates,740)
 })

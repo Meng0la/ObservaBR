@@ -1,5 +1,17 @@
 # Despesas da coleta direta na consulta pública
 
+## 29/12/2026 — Painel anual em revisão
+
+Durante a recuperação automática, cada bloco verificado continua disponível às rotas. Antes da base, o painel usa o índice. Durante a carga, inclui também as páginas já validadas. Com o banco disponível, responde 200 e marca o subtotal com expenseArchive.partial e status loading ou unavailable (falha). Os avisos acompanham a leitura, inclusive em cache. Após falha, a última versão válida permanece disponível. Erro de banco sem cópia recente ou limite de concorrência continuam podendo causar 503. Concluir a leitura do inventário não implica cobertura integral da Câmara.
+
+Em 28 e 29/12, o Render registrou 117, 85 e 104 segundos entre BATCH_READY e o último FEED_READY observado em cada sequência (19, 19 e 22 rodadas). Isso exclui o tempo anterior à base. O leitor web genérico não usa Retry-After. O painel usa o estado explícito de carga no JSON e consulta /api/expenses/archive-status após intervalos de 15, 30, 60 e 120 segundos somente durante loading. Esta rota lê apenas o estado em memória, sem SQL ou acesso ao bucket. Ao receber ready, o painel recalcula uma vez. Ao esgotar tentativas ou falhar, mantém o aviso e oferece atualização manual. Sair da tela cancela a espera. Validar após build com CHROME_BIN apontando para Chromium e `node tests/dashboard-loading.mjs`.
+
+A conferência de carga envia somente IDs. O painel envia ao PostgreSQL arrays parametrizados de IDs, titulares, meses, categorias, datas de arquivo e valores decimais do ano selecionado. Os dois caminhos consultam IDs e aliases de todos os anos no momento da consulta. O SQL preserva NUMERIC, conciliação CEAP no índice, pendências, limites e timestamps. O detalhe continua usando a projeção rastreável, com hashes e posição. O painel não recebe chaves privadas. A seleção reaproveita uma única materialização. Os arrays elevam o pico de memória por consulta. Monitorar concorrência e latência.
+
+Para repetir o ensaio, usar PostgreSQL local descartável vazio em 127.0.0.1 porta 54678, banco e usuário postgres, e executar `node tests/dashboard-scale.mjs --local-test`. A transação cria um esquema isolado e termina em rollback. A criação falha se o esquema já existir. Conferir contagem, total, pendência, mês, ranking e novo alias com filtro.
+
+Após revisão e autorização, publicar API e frontend juntos sem migration. Acompanhar o fim da recuperação e conferir painel com e sem categoria, contagem do acervo, erros 57014 e latência. Reverter ao artefato anterior se houver diferença contábil ou regressão. A reversão remove a indicação específica de carregamento.
+
 ## Atualização automática após o piloto de 23/12/2026
 
 O mantenedor autorizou automatizar a publicação a cada rodada. A [prévia 51388079679](https://github.com/Meng0la/ObservaBR/actions/runs/51388079679) confirmou oito páginas e 738 linhas do lote inicial. Naquela leitura, 279 já correspondiam a IDs ou aliases, 459 eram inéditas e a união calculada foi de 79.560 despesas. A consulta pública calcula a contagem atual a cada leitura. O código usa o digest da prévia como referência da primeira carga. Não há aprovação manual de novos hashes.
