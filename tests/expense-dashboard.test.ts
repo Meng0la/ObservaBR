@@ -108,6 +108,14 @@ test('totais e registros compartilham competência, categoria, representante e c
   assert.equal(lastCollected,'2026-02-03T00:00:00.000Z')
   assert.equal(lastVerified,'2026-02-06T00:00:00.000Z')
 
+  await client.query(`insert into records(kind,id,owner,amount,data) values
+   ('expense','e7','12',10,'{"year":2026,"category":"Ajustes","month":13,"ceap":{"status":"verified","rule":"ceap-csv-v1","rawNet":"10","normalizedNet":"-10.57"}}'),
+   ('expense','e8','13',10,'{"year":2026,"category":"Ajustes","month":2,"ceap":{"status":"verified","rule":"ceap-csv-v1","rawNet":"11","normalizedNet":"-12"}}')`)
+  const adjustments=(await api.inject('/api/expenses/dashboard?year=2026&category=Ajustes')).json()
+  assert.deepEqual([adjustments.records,adjustments.pending,adjustments.total],[2,1,'-10.57'])
+  assert.deepEqual(adjustments.months,[{month:'2',pending:1,total:null}])
+  assert.deepEqual(adjustments.ranking.map((r:{owner:string})=>r.owner),['12'])
+  assert.equal(adjustments.categories.length,3)
   const url='/api/records?kind=expense&year=2026&month=1&category=Passagens&owner=10'
   const scoped=await api.inject(url)
   assert.equal(scoped.statusCode,200)

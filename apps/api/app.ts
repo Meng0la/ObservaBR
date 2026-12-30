@@ -123,33 +123,42 @@ export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetai
       await client.query("set local statement_timeout='12s'")
       const archive=dashboardArchive(ingest,year)
       const {rows}=await client.query<Record<string,unknown>>(`
-        with expenses as materialized (
+        with expenses as not materialized (
           select owner,data->>'month' as month,collected_at,verified_at,
             ${expenseCategorySql} as category,
             ${effectiveAmount} as amount
           from records where kind='expense' and data->>'year'=$1
           ${archive.sql}
-        ), selected as not materialized (
-          select * from expenses where $2::text is null or category=$2
+        ), totals as materialized (
+          -- Aggregate in one pass. Only the small set of summaries is reused.
+          -- Keep every category for the selector, even with a filter applied.
+          select category,month,owner,grouping(category,month,owner) as mask,
+            count(*) filter(where chosen)::int as records,
+            count(*) filter(where chosen and amount is null)::int as pending,
+            sum(amount) filter(where chosen) as total,
+            max(collected_at) filter(where chosen) as "lastCollected",
+            max(verified_at) filter(where chosen) as "lastVerified"
+          from (
+            select *,($2::text is null or category=$2) as chosen from expenses
+            -- Keep the computed CEAP amount below the aggregate without a tuplestore.
+            offset 0
+          ) projected
+          group by grouping sets ((),(category),(month),(owner))
         ), ranking as (
-          select owner,sum(amount) as total,count(*) filter(where amount is null)::int as pending
-          from selected where owner is not null group by owner
-          having count(amount)>0 order by total desc,owner limit 20
+          select owner,total,pending from totals
+          where mask=6 and owner is not null and total is not null
+          order by total desc,owner limit 20
         )
-        select stats.*,
-          (select coalesce(jsonb_agg(category order by category),'[]') from (select distinct category from expenses) c) as categories,
+        select records,pending,total::text as total,"lastCollected","lastVerified",
+          (select coalesce(jsonb_agg(category order by category),'[]') from totals where mask=3) as categories,
           (select coalesce(jsonb_agg(jsonb_build_object('category',category,'total',total::text,'pending',pending)
             order by total desc nulls last,category),'[]')
-            from (select category,sum(amount) as total,count(*) filter(where amount is null)::int as pending
-              from selected group by category) c) as breakdown,
+            from totals where mask=3 and records>0) as breakdown,
           (select coalesce(jsonb_agg(jsonb_build_object('month',month,'total',total::text,'pending',pending) order by month::int),'[]')
-            from (select month,sum(amount) as total,count(*) filter(where amount is null)::int as pending
-              from selected where month ~ '^([1-9]|1[0-2])$' group by month) m) as months,
+            from totals where mask=5 and records>0 and month ~ '^([1-9]|1[0-2])$') as months,
           (select coalesce(jsonb_agg(jsonb_build_object('owner',r.owner,'name',p.title,'total',r.total::text,'pending',r.pending)
             order by r.total desc,r.owner),'[]') from ranking r left join records p on p.kind='politician' and p.id=r.owner) as ranking
-        from (select count(*)::int as records,count(*) filter(where amount is null)::int as pending,
-          sum(amount)::text as total,max(collected_at) as "lastCollected",max(verified_at) as "lastVerified"
-          from selected) stats
+        from totals where mask=7
       `,[String(year),category??null,...archive.args])
       await client.query('commit')
       return rows[0]
