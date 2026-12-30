@@ -1,5 +1,11 @@
 # Continuidade — ObservaBR
 
+## Revisão do PR #66 — recuperação do painel
+
+A recuperação observada levou de 85 a 117 segundos após a base. Mantivemos as páginas verificadas disponíveis, com aviso de subtotal parcial e espera limitada no painel. Chromium com build real, rotas Fastify e SQL simulado validou recuperação, limite de quatro consultas de estado e atualização manual após falha. Novo ensaio local com negativos, nulos, zero e divergências confirmou equivalência nos casos testados. Três pares com 80 mil registros e 30 mil candidatos, medianas anteriores e novas de 828 e 341 ms. Pico mediano do processo Node de 137.748 e 151.088 KiB, respectivamente, antes da segunda consulta. Inclui a massa sintética e não estima a memória total do Render. Conferir sob concorrência após aprovação.
+
+Suíte revisada com 153 aprovados e 27 ignorados. Typecheck e build passaram. Auditoria de produção apontou um alerta moderado em minimatch 11.0.10 via glob e @fastify/static (GHSA-p9q2-3w37-w9wr). Tratar em atualização isolada. Nenhuma migration ou publicação em produção.
+
 ## 29/12/2026 — Painel de despesas (em revisão)
 
 [Contrato e ensaio](R2_EXPENSE_API.md). Na base 303edd6, coletas agendadas institucional #27 e geral #101 passaram. Render indicava 549e0cb. Uma leitura pública de 2026 esgotou 20 s sem resposta. O serviço negou acesso a pg_indexes. As migrations definem chaves (kind,id) e (kind,alias_id). Sem confirmação do plano remoto ou reprodução local de 57014.

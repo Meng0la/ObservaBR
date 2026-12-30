@@ -125,14 +125,26 @@ test('totais e registros compartilham competência, categoria, representante e c
   }
 })
 
-test('painel não publica totais do índice enquanto o acervo está carregando',async t=>{
+test('painel separa cobertura do cache sem bloquear rotas independentes',async t=>{
  let calls=0
- const api=await app({connect:async()=>{calls++;throw Error()}} as unknown as pg.Pool,undefined,undefined,undefined,()=>null)
+ let status:'loading'|'unavailable'|'ready'='loading'
+ const query=async()=>({rows:[{total:'20.00'}]})
+ const api=await app({query,connect:async()=>{
+  calls++
+  return {query,release(){}}
+ }} as unknown as pg.Pool,undefined,undefined,undefined,()=>null,()=>status)
  t.after(()=>api.close())
- const response=await api.inject('/api/expenses/dashboard?year=2026')
- assert.equal(response.statusCode,503)
- assert.equal(response.headers['retry-after'],'10')
+ const url='/api/expenses/dashboard?year=2026'
+ const response=await api.inject(url)
+ assert.equal(response.statusCode,200)
  assert.equal(response.headers['cache-control'],'no-store')
- assert.equal(response.json().total,undefined)
- assert.equal(calls,0)
+ assert.deepEqual(response.json(),{total:'20.00',expenseArchive:{status:'loading',partial:true}})
+ status='unavailable'
+ assert.equal((await api.inject(url)).json().expenseArchive.status,'unavailable')
+ const state=await api.inject('/api/expenses/archive-status')
+ assert.equal(state.headers['cache-control'],'no-store')
+ assert.deepEqual(state.json(),{status:'unavailable'})
+ assert.equal(calls,1)
+ assert.equal((await api.inject('/api/health')).statusCode,200)
+ assert.equal((await api.inject('/api/records?kind=politician')).statusCode,200)
 })

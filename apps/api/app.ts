@@ -71,7 +71,8 @@ export function csv(rows:Record<string,unknown>[]) {
   }
   return [keys.join(','),...rows.map(r=>keys.map(k=>cell(r[k])).join(','))].join('\r\n')
 }
-export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetail?:ReadExpenseDetail,readReplica?:ReadReplica,feed?:ExpenseBatch|null|(()=>ExpenseBatch|null|undefined)) {
+export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetail?:ReadExpenseDetail,readReplica?:ReadReplica,feed?:ExpenseBatch|null|(()=>ExpenseBatch|null|undefined),
+ archiveStatus?:()=> 'loading'|'ready'|'unavailable'|undefined) {
   const snapshot=()=>typeof feed==='function'?feed():feed
   const coverageCache=new Map<string,{expires:number,value:unknown}>()
   let coverageActive=0
@@ -104,6 +105,11 @@ export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetai
       markReplica(reply,mirror)
       return {status:'degraded',available:'replicated_expenses'}
     }
+  })
+  const stateOf=(batch:ExpenseBatch|null|undefined)=>archiveStatus?.()??(batch===null?'unavailable':'ready')
+  api.get('/api/expenses/archive-status',{config:{rateLimit:{max:12,timeWindow:'1 minute'}}},async(_,reply)=>{
+    reply.header('Cache-Control','no-store')
+    return {status:stateOf(snapshot())}
   })
   const dashboardFreshMs=60_000
   const dashboardFallbackMs=15*60_000
@@ -153,23 +159,25 @@ export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetai
   api.get('/api/expenses/dashboard',{config:{rateLimit:{max:12,timeWindow:'1 minute'}}},async(request,reply)=>{
     const {year,category}=z.object({year:expenseYear,category:expenseCategory.optional()}).strict().parse(request.query)
     const ingest=snapshot()
-    // null means the configured feed has no complete verified snapshot yet.
-    if(ingest===null)return reply.code(503).header('Retry-After','10').header('Cache-Control','no-store')
-      .send({error:'Acervo complementar temporariamente indisponível'})
+    // A failed refresh may change coverage without changing the cache pin.
+    const status=stateOf(ingest)
+    if(status!=='ready')reply.header('Cache-Control','no-store')
+    const present=(data:Record<string,unknown>)=>status==='ready'?data:
+      {...data,expenseArchive:{status,partial:true}}
     const key=JSON.stringify([ingest?.pin,year,category??null])
     const cached=dashboardCache.get(key)
     const age=cached?Date.now()-cached.at:Infinity
-    if(cached&&age<dashboardFreshMs)return cached.data
+    if(cached&&age<dashboardFreshMs)return present(cached.data)
     if(age>=dashboardFallbackMs)dashboardCache.delete(key)
     const fallback=()=>{
       if(!cached||Date.now()-cached.at>=dashboardFallbackMs)return undefined
       reply.header('Cache-Control','no-store')
-      return {...cached.data,dashboardSnapshotAt:new Date(cached.at).toISOString()}
+      return present({...cached.data,dashboardSnapshotAt:new Date(cached.at).toISOString()})
     }
     let pending=dashboardPending.get(key)
     if(!pending){
       if(dashboardPending.size>=2)return fallback()??reply.code(503).header('Retry-After','1').send({error:'Consulta temporariamente ocupada'})
-      pending=readExpenseDashboard(ingest,year,category).then(data=>{
+      pending=readExpenseDashboard(ingest??undefined,year,category).then(data=>{
         dashboardCache.delete(key)
         if(dashboardCache.size>=32)dashboardCache.delete(dashboardCache.keys().next().value!)
         dashboardCache.set(key,{data,at:Date.now()})
@@ -177,7 +185,7 @@ export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetai
       }).finally(()=>dashboardPending.delete(key))
       dashboardPending.set(key,pending)
     }
-    try{return await pending}
+    try{return present(await pending)}
     catch(error){
       const previous=isDataUnavailable(error)?fallback():undefined
       if(previous)return previous
@@ -210,6 +218,7 @@ export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetai
   })
   api.get('/api/summary',async()=>{
     const ingest=snapshot()
+    const status=stateOf(ingest)
     const batch=ingest??undefined
     const source=expenseSource(batch,1)
     const [counts,states,jobs,coverage,parties]=await Promise.all([
@@ -223,7 +232,7 @@ export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetai
         from collection_jobs group by kind order by kind`),
       db.query("select distinct data->>'party' as party from records where kind='politician' and trim(data->>'party')<>'' order by party")
     ])
-    return {...(ingest===null?{expenseArchive:{status:'unavailable'}}:batch?{expenseArchive:{status:'ready',added:counts.rows[0]?.added??0}}:{}),
+    return {...(status!=='ready'?{expenseArchive:{status,partial:true}}:batch?{expenseArchive:{status:'ready',added:counts.rows[0]?.added??0}}:{}),
       counts:{...Object.fromEntries(kinds.options.map(k=>[k,0])),...Object.fromEntries(counts.rows.map(r=>[r.kind,r.n])),
       proposalLinks:counts.rows.find(r=>r.kind==='proposal')?.links??0},
       states:states.rows,jobs:jobs.rows,parties:parties.rows.map(r=>r.party),
@@ -232,6 +241,7 @@ export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetai
   })
   api.get('/api/records',async(req,reply)=>{
     const ingest=snapshot()
+    const status=stateOf(ingest)
     const batch=ingest??undefined
     const q=search.parse(req.query)
     if(q.archive&&!batch)return reply.code(503).send({error:'Acervo complementar indisponível'})
@@ -298,7 +308,7 @@ export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetai
     if(q.format==='csv') return reply.header('Content-Disposition','attachment; filename="observabr-pagina.csv"').type('text/csv; charset=utf-8').send(csv(result.items))
     if(q.format==='json') reply.header('Content-Disposition','attachment; filename="observabr-pagina.json"')
     if(q.includeVoting)result.items=await withBallotContext(db,result.items)
-    return {...result,page:q.page,pageSize:25,...(ingest===null&&(!q.kind||q.kind==='expense')?{expenseArchive:{status:'unavailable'}}:{})}
+    return {...result,page:q.page,pageSize:25,...(status!=='ready'&&(!q.kind||q.kind==='expense')?{expenseArchive:{status,partial:true}}:{})}
   })
   api.get('/api/records/:kind/:id',async(req,reply)=>{
     const ingest=snapshot()

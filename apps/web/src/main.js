@@ -245,8 +245,28 @@ async function requestCollection(name, box, signal) {
   } catch { if(!signal.aborted)box.replaceChildren(empty('Não foi possível solicitar a consulta.'),button('Tentar novamente',()=>requestCollection(name,box,signal))) }
 }
 function archiveWarning(data){
+  if(data.expenseArchive?.status==='loading')return el('p',{class:'coverage-note',role:'status'},
+    'O acervo complementar está carregando. Os números são parciais e podem mudar.')
   return data.expenseArchive?.status==='unavailable'?
     el('p',{class:'coverage-note',role:'status'},'Parte das despesas está temporariamente indisponível. Os números incluem apenas os registros que conseguimos consultar.'):null
+}
+// Poll only in-memory readiness. Recalculate once, after recovery.
+function watchArchive(signal,notice){
+  const delays=[15000,30000,60000,120000]
+  let timer
+  signal.addEventListener('abort',()=>clearTimeout(timer),{once:true})
+  const retry=()=>{if(!signal.aborted)timer=setTimeout(check,delays.shift())}
+  async function check(){
+    let status
+    try{({status}=await read('/api/expenses/archive-status',signal))}catch{status='unknown'}
+    if(signal.aborted)return
+    if(status==='ready')return render()
+    if(status==='loading'&&delays.length)return retry()
+    notice.replaceChildren(status==='loading'?'O acervo ainda está carregando. Os números são parciais. ':
+      'Não foi possível confirmar a atualização do acervo. Os números são parciais. ',
+      button('Atualizar painel',render))
+  }
+  retry()
 }
 async function results(kind, owner, params, path, signal, renderRows=recordsTable) {
   const query=new URLSearchParams()
@@ -595,10 +615,13 @@ async function render(){
               (total==null?'':' · '+value(total))},total==null?'Ver registros':value(total))),
           el('td',{class:'mono numeric'},digits.format(pending))))))))
       const indicators=el('dl',{class:'expense-indicators'},
-        ...[['Valor contabilizado',data.total==null?value(data.total):recordsLink(value(data.total))],['Registros no recorte',digits.format(data.records)],['Fora da soma',digits.format(data.pending)]]
+        ...[[data.expenseArchive?.partial?'Subtotal contabilizado':'Valor contabilizado',data.total==null?value(data.total):recordsLink(value(data.total))],['Registros no recorte',digits.format(data.records)],['Fora da soma',digits.format(data.pending)]]
           .map(([label,amount])=>el('div',{},el('dt',{},label),el('dd',{class:'mono'},amount))))
+      const warning=archiveWarning(data)
+      if(data.expenseArchive?.status==='loading'&&warning)watchArchive(signal,warning)
+      if(data.expenseArchive?.status==='unavailable'&&warning)warning.append(' ',button('Atualizar painel',render))
       content.replaceChildren(
-        ...[archiveWarning(data)].filter(Boolean),
+        ...[warning].filter(Boolean),
         el('p',{class:'stamp'},'Competências com registros: '+(data.months.map(row=>competence(year,row.month)).join(', ')||'nenhuma competência mensal identificada')),
         el('p',{class:'stamp'},'Coleta mais recente no recorte: '+brDate(data.lastCollected)+' · Última verificação no recorte: '+brDate(data.lastVerified)),
         indicators,

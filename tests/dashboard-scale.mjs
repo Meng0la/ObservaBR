@@ -28,11 +28,16 @@ try{
    reportedNet:'10',gross:p===0&&i===2?'11':'10',withheld:'0'}))}))
  const count=archiveCount({pages})
  assert.equal((await db.query(count.sql,count.args)).rows[0].n,29998)
+ const edgeRows=[
+  ['-9.50','-10.00','-0.50'],[null,'5','0'],['1',null,'0'],['1','1',null],['3','4','0'],['0','0','0']
+ ].map(([reportedNet,gross,withheld],i)=>({...pages[0].rows[i],id:String(i+200000).padStart(64,'0'),
+  category:'  Ajustes  ',reportedNet,gross,withheld}))
+ pages.push({...pages[0],year:2025,rows:edgeRows})
  const api=await app({connect:async()=>({query,release(){}})},undefined,undefined,undefined,{pin:'synthetic',verifiedAt,pages})
  try{
   const start=performance.now()
   const response=await api.inject('/api/expenses/dashboard?year=2026')
-  console.log('HTTP',response.statusCode,'ms',Math.round(performance.now()-start))
+  console.log('HTTP',response.statusCode,'ms',Math.round(performance.now()-start),'peak KiB',process.resourceUsage().maxRSS)
   assert.equal(response.statusCode,200)
   const result=response.json()
   assert.deepEqual([result.records,result.pending,result.total],[109998,1,'1099970.00'])
@@ -44,5 +49,9 @@ try{
   assert.equal(filtered.statusCode,200)
   assert.equal(filtered.json().total,'1099960.00')
   assert.equal(filtered.json().pending,1)
+  const edge=await api.inject('/api/expenses/dashboard?year=2025&category=Ajustes')
+  assert.equal(edge.statusCode,200)
+  const {records,pending,total,categories}=edge.json()
+  assert.deepEqual([records,pending,total,categories],[6,4,'-9.50',['Ajustes']])
  }finally{await api.close()}
 }finally{await db.query('rollback');await db.end()}

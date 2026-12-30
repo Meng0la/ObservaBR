@@ -14,7 +14,7 @@ type Ports={
 export function expenseFeed(ports:Ports,log:Pick<FastifyBaseLogger,'info'|'warn'>,automatic=true){
  const stop=new AbortController()
  let active:FeedState|undefined
- let published:ExpenseBatch|null=null
+ let status:'loading'|'ready'|'unavailable'='loading'
  let timer:ReturnType<typeof setTimeout>|undefined
  let running:Promise<void>|undefined
  async function advance(){
@@ -27,7 +27,7 @@ export function expenseFeed(ports:Ports,log:Pick<FastifyBaseLogger,'info'|'warn'
     active={batch:candidate,offset:0,prefix:'',more:false}
     log.info({added,...candidate.stats},'R2_EXPENSE_BATCH_READY')
    }
-   if(!automatic){published=active.batch;return}
+   if(!automatic){status='ready';return}
    const next=await ports.update(active,stop.signal)
    if(next!==active&&!stop.signal.aborted){
     const added=await ports.check(next.batch)
@@ -36,11 +36,12 @@ export function expenseFeed(ports:Ports,log:Pick<FastifyBaseLogger,'info'|'warn'
     log.info({added,rounds:next.offset,...next.batch.stats},next.more?'R2_EXPENSE_FEED_LOADING':'R2_EXPENSE_FEED_READY')
    }
    if(!stop.signal.aborted){
+    status=active.more?'loading':'ready'
     if(active.more)delay=10_000
-    else published=active.batch
    }
   }catch{
-   if(!stop.signal.aborted)log.warn(published?'R2_EXPENSE_FEED_RETAINED':'R2_EXPENSE_BATCH_UNAVAILABLE')
+   status='unavailable'
+   if(!stop.signal.aborted)log.warn(active?'R2_EXPENSE_FEED_RETAINED':'R2_EXPENSE_BATCH_UNAVAILABLE')
   }finally{
    if(automatic&&!stop.signal.aborted)timer=setTimeout(refresh,delay).unref()
   }
@@ -53,7 +54,8 @@ export function expenseFeed(ports:Ports,log:Pick<FastifyBaseLogger,'info'|'warn'
   return running
  }
  return {
-  read:()=>published,
+  read:()=>active?.batch??null,
+  status:()=>status,
   refresh,
   async close(){stop.abort();clearTimeout(timer);await running}
  }

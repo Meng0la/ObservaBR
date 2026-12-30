@@ -12,7 +12,7 @@ const expenseDetail=createExpenseDetailReader()
 const history=createHistoryCanary()
 // Each request takes one snapshot. R2 work stays outside the HTTP path.
 let feed:ReturnType<typeof createExpenseFeed>
-const server=await app(pool,history.lookup,expenseDetail.lookup,replica.read,()=>feed?.read())
+const server=await app(pool,history.lookup,expenseDetail.lookup,replica.read,()=>feed?.read(),()=>feed?.status())
 feed=createExpenseFeed(pool,server.log)
 const cache=createStorageCache(server.log,process.env,pool)
 server.addHook('onClose',()=>history.close())
