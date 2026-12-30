@@ -1,5 +1,11 @@
 # Engenharia de dados — validação em andamento
 
+## Painel por competência em revisão
+
+Ensaio apenas sintético em PostgreSQL descartável. Executar `node tests/dashboard-plan.mjs --local-test` e `node tests/dashboard-scale.mjs --local-test` contra a instância local prevista pelos scripts. Com 17.567 candidatos, janeiro enviou 1.581 ao SQL. Em uma medição local, ano e janeiro consumiram respectivamente 178 e 50 ms, com 553 e zero blocos temporários lidos e escritos. Os 12 meses foram comparados à série anual na fixture. A varredura da base pode continuar cara em produção. Não extrapolar tempos locais para o Supabase.
+
+Após build, executar `node tests/dashboard-month.mjs` com CHROME_BIN apontando ao Chromium. A simulação passa por 503 anual, teclado em tela estreita, subtotal parcial, recuperação do acervo e retorno ao ano. Ver também `tests/dashboard-loading.mjs`.
+
 ## 30/12/2026 — P0 do painel após recuperação (proposta)
 
 Na main ef89af6, houve dois cancelamentos 57014 com acervo pronto. O plano estimado mantém a varredura do índice público e as exclusões de IDs e aliases. A proposta calcula quatro conjuntos de agrupamento em uma passagem e reutiliza somente os resumos. [Ensaio e limites](R2_EXPENSE_API.md). Mediana local de 297 para 262 ms, sem reprodução dos 12 s. Nenhuma mudança remota. Após aprovação, conferir cancelamentos e equivalência no Render antes de considerar resolvido.

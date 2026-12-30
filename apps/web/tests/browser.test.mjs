@@ -150,11 +150,11 @@ test('painel abre os registros do mesmo recorte e permite nova tentativa após 5
   await results.getByText('Competências com registros: 01/2026',{exact:true}).waitFor()
   assert.equal(await results.evaluate(section=>Array.from(section.childNodes)
     .some(node=>node.nodeType===Node.TEXT_NODE&&node.textContent.trim()==='null')),false)
-  assert.equal(await results.getByRole('status').count(),0)
+  assert.match(await results.getByRole('status').innerText(),/Resultados de 2026/)
   fail=true
   await page.reload()
   await page.getByRole('button',{name:'Tentar calcular novamente'}).waitFor()
-  assert.equal(new URLSearchParams((await page.getByRole('link',{name:'Consultar registros e comprovantes deste recorte'}).getAttribute('href')).split('?')[1]).get('category'),category)
+  assert.equal(new URLSearchParams((await page.getByRole('link',{name:'Consultar registros e comprovantes de 2026'}).getAttribute('href')).split('?')[1]).get('category'),category)
   fail=false
   stale=true
   await page.getByRole('button',{name:'Tentar calcular novamente'}).click()

@@ -49,8 +49,15 @@ try{
   assert.equal(filtered.statusCode,200)
   assert.equal(filtered.json().total,'1099960.00')
   assert.equal(filtered.json().pending,1)
+  const url='/api/expenses/dashboard?year=2026'
+  const scoped=(await api.inject(url+'&category=Teste&month=1')).json()
+  assert.deepEqual([scoped.records,scoped.total,scoped.pending,scoped.ranking],[filtered.json().records,filtered.json().total,1,filtered.json().ranking])
+  const empty=(await api.inject(url+'&month=2')).json()
+  assert.deepEqual([empty.month,empty.total,empty.pending,empty.categories],[2,null,0,[]])
   const edge=await api.inject('/api/expenses/dashboard?year=2025&category=Ajustes')
   assert.equal(edge.statusCode,200)
+  const negatives=await api.inject('/api/expenses/dashboard?year=2025&category=Ajustes&month=1')
+  assert.deepEqual(negatives.json(),{...edge.json(),month:1})
   const {records,pending,total,categories}=edge.json()
   assert.deepEqual([records,pending,total,categories],[6,4,'-9.50',['Ajustes']])
  }finally{await api.close()}

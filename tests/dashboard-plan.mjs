@@ -49,6 +49,29 @@ try{
   const plan=await db.query('explain (analyze,buffers,timing off,format json) '+measured.sql,measured.args)
   const root=plan.rows[0]['QUERY PLAN'][0].Plan
   console.log({elapsed,tempRead:root['Temp Read Blocks'],tempWritten:root['Temp Written Blocks'],peakKiB:process.resourceUsage().maxRSS})
+  // Separate instance for twelve monthly requests under the unchanged rate limit.
+  const monthly=await app({connect:async()=>({query,release(){}})},undefined,undefined,undefined,{pin:'synthetic',verifiedAt,pages})
+  try{
+   let count=0
+   for(const expected of result.months){
+    const before=performance.now()
+    const response=await monthly.inject(url+'&month='+expected.month)
+    assert.equal(response.statusCode,200)
+    const current=response.json()
+    assert.equal(current.month,Number(expected.month))
+    assert.deepEqual(current.months,[expected])
+    assert.equal(current.total,expected.total)
+    assert.equal(current.pending,expected.pending)
+    count+=current.records
+    if(expected.month==='1'){
+     const ms=Math.round(performance.now()-before)
+     const monthlyPlan=await db.query('explain (analyze,buffers,timing off,format json) '+measured.sql,measured.args)
+     const node=monthlyPlan.rows[0]['QUERY PLAN'][0].Plan
+     console.log({ms,ids:measured.args[2].length,records:current.records,tempRead:node['Temp Read Blocks'],tempWritten:node['Temp Written Blocks']})
+    }
+   }
+   assert.equal(count,result.records)
+  }finally{await monthly.close()}
   for(const category of ['Complemento','Ausente']){
    const filtered=(await api.inject(url+'&category='+category)).json()
    assert.deepEqual(filtered.categories,result.categories)

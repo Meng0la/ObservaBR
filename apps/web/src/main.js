@@ -378,6 +378,7 @@ async function listings(path,kind,params,signal) {
     const year=params.get('year'),category=params.get('category'),owner=params.get('owner')
     if(year){
       const dashboard=new URLSearchParams({year})
+      if(params.get('month'))dashboard.set('month',params.get('month'))
       if(category)dashboard.set('category',category)
       const labels=['Competência '+competence(year,params.get('month'))]
       if(category)labels.push(categoryLabel(category))
@@ -572,7 +573,10 @@ async function render(){
     else if(page==='despesas'){
       const year=params.get('year')||String(new Date().getFullYear())
       const category=params.get('category')||''
+      const month=params.has('month')?String(Number(params.get('month'))):''
+      const period=competence(year,month)
       const query=new URLSearchParams({year})
+      if(month)query.set('month',month)
       if(category)query.set('category',category)
       const currentYear=new Date().getFullYear()
       const yearInput=el('select',{id:'expense-year',name:'year'},...Array.from({length:currentYear-2008+1},(_,index)=>{
@@ -580,23 +584,42 @@ async function render(){
         return el('option',{value:option},option)
       }))
       yearInput.value=year
+      const monthInput=el('select',{id:'expense-month',name:'month'},
+        el('option',{value:''},'Ano inteiro'),
+        ...Array.from({length:12},(_,i)=>el('option',{value:String(i+1)},
+          new Date(2000,i,1).toLocaleString('pt-BR',{month:'long'}))))
+      monthInput.value=month
       const categoryInput=el('select',{id:'expense-category',name:'category',disabled:true},
         el('option',{value:''},'Todos os tipos'),category?el('option',{value:category},categoryLabel(category)):null)
       categoryInput.value=category
-      const filters=el('div',{class:'filters expense-filters',role:'group','aria-label':'Filtros do painel'},
-        el('label',{},'Ano de competência',yearInput),el('label',{},'Tipo de gasto',categoryInput),
+      const filters=el('form',{class:'filters expense-filters','aria-label':'Filtros do painel'},
+        el('label',{},'Ano de competência',yearInput),
+        el('label',{},'Mês de competência',monthInput),
+        el('label',{},'Tipo de gasto',categoryInput),
+        el('button',{type:'submit'},'Consultar período'),
         link('Limpar filtros','#despesas','text-link'))
-      yearInput.onchange=()=>navigate('despesas',{year:yearInput.value})
-      categoryInput.onchange=()=>navigate('despesas',{year,category:categoryInput.value})
-      const recordsLink=label=>link(label,expenseListHash({year,category}))
+      filters.onsubmit=event=>{
+        event.preventDefault()
+        if(yearInput.value===year&&monthInput.value===month&&categoryInput.value===category)return render()
+        navigate('despesas',{year:yearInput.value,month:monthInput.value,category:categoryInput.value})
+      }
+      const scopeLabel=period+(category?' · '+categoryLabel(category):'')
+      const recordsLink=label=>link(label,expenseListHash({year,month,category}))
       const content=el('section',{'aria-label':'Resultados de despesas'},el('p',{class:'empty',role:'status'},'Carregando os totais…'))
-      main.replaceChildren(intro('Despesas da Câmara','Cota parlamentar por ano de competência e tipo de gasto.'),guide('expense'),filters,
+      main.replaceChildren(intro('Despesas da Câmara','Cota parlamentar por ano, mês de competência e tipo de gasto.'),guide('expense'),filters,
         el('p',{class:'coverage-note'},'Cobertura parcial. A soma exclui despesas com valores pendentes. A ausência de registros no recorte não indica ausência de gastos.'),
-        recordsLink('Consultar registros e comprovantes deste recorte'),content)
+        recordsLink('Consultar registros e comprovantes de '+scopeLabel),content)
       let data
-      try { data=await read('/api/expenses/dashboard?'+query,signal) }
+      try {
+        data=await read('/api/expenses/dashboard?'+query,signal)
+        if(month&&data.month!==Number(month))throw Error('Competência não confirmada')
+      }
       catch {
-        if(!signal.aborted)content.replaceChildren(el('p',{class:'notice',role:'status'},'Os totais estão temporariamente indisponíveis. Você pode tentar novamente ou consultar os registros deste recorte.'),
+        if(signal.aborted)return
+        categoryInput.disabled=false
+        content.replaceChildren(el('p',{class:'notice',role:'status'},
+          'Os totais de '+scopeLabel+' estão temporariamente indisponíveis. '+
+          (month?'Você pode consultar os registros deste mês.':'Para consultar um período menor, escolha um mês de competência e selecione “Consultar período”.')),
           button('Tentar calcular novamente',render))
         return
       }
@@ -610,26 +633,27 @@ async function render(){
         el('thead',{},el('tr',{},el('th',{scope:'col'},dimension),
           el('th',{scope:'col',class:'numeric'},'Valor contabilizado'),el('th',{scope:'col',class:'numeric'},'Pendentes'))),
         el('tbody',{},...rows.map(({name,description,total,pending,scope})=>el('tr',{},el('td',{},name),
-          el('td',{class:'mono numeric'},el('a',{href:expenseListHash({year,category,...scope}),
+          el('td',{class:'mono numeric'},el('a',{href:expenseListHash({year,month,category,...scope}),
             'aria-label':(total==null?'Ver registros sem valor contabilizado de ':'Ver registros de ')+description+
               (total==null?'':' · '+value(total))},total==null?'Ver registros':value(total))),
           el('td',{class:'mono numeric'},digits.format(pending))))))))
       const indicators=el('dl',{class:'expense-indicators'},
-        ...[[data.expenseArchive?.partial?'Subtotal contabilizado':'Valor contabilizado',data.total==null?value(data.total):recordsLink(value(data.total))],['Registros no recorte',digits.format(data.records)],['Fora da soma',digits.format(data.pending)]]
+        ...[[month?'Subtotal de '+period:data.expenseArchive?.partial?'Subtotal contabilizado':'Valor contabilizado',data.total==null?value(data.total):recordsLink(value(data.total))],['Registros no recorte',digits.format(data.records)],['Fora da soma',digits.format(data.pending)]]
           .map(([label,amount])=>el('div',{},el('dt',{},label),el('dd',{class:'mono'},amount))))
       const warning=archiveWarning(data)
       if(data.expenseArchive?.status==='loading'&&warning)watchArchive(signal,warning)
       if(data.expenseArchive?.status==='unavailable'&&warning)warning.append(' ',button('Atualizar painel',render))
       content.replaceChildren(
         ...[warning].filter(Boolean),
+        el('p',{class:'stamp',role:'status'},'Resultados de '+scopeLabel+(month?'. O subtotal mensal não representa o ano inteiro.':'')),
         el('p',{class:'stamp'},'Competências com registros: '+(data.months.map(row=>competence(year,row.month)).join(', ')||'nenhuma competência mensal identificada')),
         el('p',{class:'stamp'},'Coleta mais recente no recorte: '+brDate(data.lastCollected)+' · Última verificação no recorte: '+brDate(data.lastVerified)),
         indicators,
         ...(data.records?[
           table('Por tipo de gasto','Tipo de gasto',data.breakdown.map(row=>({...row,
-            name:link(categoryLabel(row.category),'#despesas?'+new URLSearchParams({year,category:row.category})),
+            name:link(categoryLabel(row.category),'#despesas?'+new URLSearchParams({year,...(month?{month}:{}),category:row.category})),
             description:categoryLabel(row.category),scope:{category:row.category}}))),
-          ...(data.months.length?[table('Evolução mensal','Competência',data.months.map(row=>({...row,
+          ...(!month&&data.months.length?[table('Evolução mensal','Competência',data.months.map(row=>({...row,
             name:competence(year,row.month),description:competence(year,row.month),scope:{month:row.month}})))]:[]),
           ...(data.ranking.length?[table('Até 20 representantes por valor contabilizado','Representante',data.ranking.map(row=>({...row,
             name:link(row.name||('Representante '+row.owner),'#politician/'+encodeURIComponent(row.owner)+'/expense'),

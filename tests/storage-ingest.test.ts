@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import {collectionUrl} from '../packages/collectors/camara/index.ts'
-import {validateBatch,applyUpdates} from '../apps/api/storage-ingest.ts'
+import {validateBatch,applyUpdates,dashboardArchive} from '../apps/api/storage-ingest.ts'
 import {expenseFeed} from '../apps/api/storage-feed.ts'
 import {round} from './fixtures/ingest-round.ts'
 
@@ -195,4 +195,17 @@ test('falha na primeira carga ou entre blocos preserva apenas progresso validado
  await feed.refresh()
  assert.equal(feed.status(),'ready')
  assert.equal(feed.read()?.stats.candidates,740)
+})
+
+test('o filtro mensal é posterior à quarentena inclusive entre competências',()=>{
+ const batch=validateBatch(change(fixture(),p=>{
+  p.records[0].id=digest('100') // conflito com o primeiro registro de fevereiro
+  p.records[1].monetaryVariantOf=digest('101')
+ }))
+ for(const month of [1,2]){
+  const ids=dashboardArchive(batch,2026,month).args[0] as string[]
+  assert.equal(ids.length,98)
+  for(const key of ['100','101','1'])assert.ok(!ids.includes(digest(key)))
+ }
+ assert.deepEqual(dashboardArchive(batch,2026,12).args,[])
 })
