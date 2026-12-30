@@ -1,5 +1,30 @@
 # Despesas da coleta direta na consulta pública
 
+## 30/12/2026 — P0 do painel após recuperação (proposta)
+
+Na main ef89af6, houve dois cancelamentos 57014 com acervo pronto. O plano estimado mantém a varredura do índice público e as exclusões de IDs e aliases. A proposta calcula quatro conjuntos de agrupamento em uma passagem e reutiliza somente os resumos. Mediana local de 297 para 262 ms, sem reprodução dos 12 s. Nenhuma mudança remota. Após aprovação, conferir cancelamentos e equivalência no Render antes de considerar resolvido.
+
+Suíte local com 153 aprovados e 27 ignorados. Os quatro testes do painel também passaram com PostgreSQL, incluindo o teste optativo. Chromium com SQL simulado, escala, typecheck e build passaram (aviso de tamanho). Auditoria de produção sem alerta alto ou crítico, com alerta moderado existente em minimatch. Sem migration. Reverter o commit e republicar o artefato anterior se houver regressão.
+
+### O que foi observado
+
+O catálogo remoto estima 120.817 linhas e 18.048 páginas em records. O conector reportou work_mem de 2.184 KiB. A configuração do leitor da API pode diferir. EXPLAIN remoto sem execução, com arrays sintéticos de 17.567 posições e tabelas qualificadas, estimou 395 linhas de despesas do ano e cinco leituras da projeção anual no plano anterior. O novo plano usa MixedAggregate e estima 601 linhas de resumo. Ambos usam varredura sequencial e Merge Anti Join. Estatísticas históricas de consultas do painel mostram blocos temporários escritos, mas não identificam a causa ou duração de cada operação cancelada. Nenhum EXPLAIN ANALYZE em produção.
+
+### Ensaio isolado
+
+Executar `node tests/dashboard-plan.mjs --local-test` no PostgreSQL vazio descrito abaixo. Somente o ensaio local executa EXPLAIN ANALYZE. Foram simulados 120.817 registros, 79.000 despesas, 70.000 do ano, 521 titulares, 23 categorias do índice e 17.567 candidatos. A distribuição por ano e larguras são hipóteses. São excluídos 7.813 IDs de outro ano e um alias. Restam 9.753 adicionais, 79.753 linhas e soma de 797.530,00. Todos os pares passaram por Fastify com o mesmo recorte. Sem concorrência, RLS ou rede representativas.
+
+| Métrica | ef89af6 | Proposta |
+|---|---:|---:|
+| HTTP local em ms | 297, 300, 269 | 262, 339, 225 |
+| Blocos temporários lidos por plano | 2389 | 553 |
+| Blocos temporários escritos por plano | 1012 | 553 |
+| Pico mediano Node em KiB, inclui dados sintéticos | 144192 | 135884 |
+
+A máscara GROUPING identifica categoria (3), mês (5), titular (6) e total (7), mesmo quando o valor original é nulo. O filtro não remove opções do seletor. Meses inválidos continuam fora da série mensal. Valores pendentes ficam fora da soma. Não há novo cache, alteração do timeout ou mudança na projeção privada.
+
+Um índice parcial local por expressão de ano para despesas ocupou 565.248 bytes e foi escolhido pelo planejador. Uma execução de 310 ms manteve os 553 blocos lidos e escritos. O ano abrange grande parte da tabela simulada. Não há evidência suficiente para propor sua criação em produção. Se os cancelamentos persistirem, comparar leituras, CPU e blocos temporários por versão com a função da API e avaliar uma projeção compacta em ambiente isolado antes de solicitar qualquer migration.
+
 ## 29/12/2026 — Painel anual em revisão
 
 Durante a recuperação automática, cada bloco verificado continua disponível às rotas. Antes da base, o painel usa o índice. Durante a carga, inclui também as páginas já validadas. Com o banco disponível, responde 200 e marca o subtotal com expenseArchive.partial e status loading ou unavailable (falha). Os avisos acompanham a leitura, inclusive em cache. Após falha, a última versão válida permanece disponível. Erro de banco sem cópia recente ou limite de concorrência continuam podendo causar 503. Concluir a leitura do inventário não implica cobertura integral da Câmara.

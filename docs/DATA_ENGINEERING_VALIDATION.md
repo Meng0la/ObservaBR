@@ -1,5 +1,11 @@
 # Engenharia de dados — validação em andamento
 
+## 30/12/2026 — P0 do painel após recuperação (proposta)
+
+Na main ef89af6, houve dois cancelamentos 57014 com acervo pronto. O plano estimado mantém a varredura do índice público e as exclusões de IDs e aliases. A proposta calcula quatro conjuntos de agrupamento em uma passagem e reutiliza somente os resumos. [Ensaio e limites](R2_EXPENSE_API.md). Mediana local de 297 para 262 ms, sem reprodução dos 12 s. Nenhuma mudança remota. Após aprovação, conferir cancelamentos e equivalência no Render antes de considerar resolvido.
+
+Suíte local com 153 aprovados e 27 ignorados. Os quatro testes do painel também passaram com PostgreSQL, incluindo o teste optativo. Chromium com SQL simulado, escala, typecheck e build passaram (aviso de tamanho). Auditoria de produção sem alerta alto ou crítico, com alerta moderado existente em minimatch. Sem migration. Reverter o commit e republicar o artefato anterior se houver regressão.
+
 ## Revisão do PR #66 — recuperação do painel
 
 A recuperação observada levou de 85 a 117 segundos após a base. Mantivemos as páginas verificadas disponíveis, com aviso de subtotal parcial e espera limitada no painel. Chromium com build real, rotas Fastify e SQL simulado validou recuperação, limite de quatro consultas de estado e atualização manual após falha. Novo ensaio local com negativos, nulos, zero e divergências confirmou equivalência nos casos testados. Três pares com 80 mil registros e 30 mil candidatos, medianas anteriores e novas de 828 e 341 ms. Pico mediano do processo Node de 137.748 e 151.088 KiB, respectivamente, antes da segunda consulta. Inclui a massa sintética e não estima a memória total do Render. Conferir sob concorrência após aprovação.
