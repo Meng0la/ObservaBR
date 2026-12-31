@@ -260,3 +260,27 @@ test('perfil distingue o objeto votado, o voto do deputado e o resultado da Câm
   await votingPage.getByText('Aprovado o requerimento',{exact:true}).waitFor()
   assert.deepEqual(errors,[])
 })
+
+test('painel em Brasília usa o ano UTC da API e mantém a consulta histórica',async t=>{
+  const server=await preview({root:fileURLToPath(new URL('..',import.meta.url)),preview:{host:'127.0.0.1',port:0},logLevel:'silent'})
+  t.after(()=>server.close())
+  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN || undefined})
+  t.after(()=>browser.close())
+  const page=await browser.newPage({timezoneId:'America/Sao_Paulo'})
+  await page.clock.setFixedTime(new Date('2027-01-01T00:01:00Z'))
+  const years=[]
+  await page.route('**/api/**',route=>{
+    years.push(new URL(route.request().url()).searchParams.get('year'))
+    return route.fulfill({status:503,json:{error:'Indisponível'}})
+  })
+  await page.goto(server.resolvedUrls.local[0]+'#despesas')
+  const retry=page.getByRole('button',{name:'Tentar calcular novamente'})
+  await retry.waitFor()
+  const year=page.getByRole('combobox',{name:'Ano de competência'})
+  assert.equal(await year.inputValue(),'2027')
+  await year.selectOption('2026')
+  const response=page.waitForResponse(r=>r.url().includes('year=2026'))
+  await page.getByRole('button',{name:'Consultar período'}).click()
+  await response
+  assert.deepEqual(years,['2027','2026'])
+})

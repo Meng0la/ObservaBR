@@ -1,5 +1,9 @@
 # Continuidade — ObservaBR
 
+## Virada de competência em UTC — revisão de 31/12/2026
+
+A API e o acervo incremental passam a verificar o ano máximo em cada validação. O painel acompanha o calendário UTC dos coletores, inclusive entre 21h e meia-noite de Brasília em 31/12. O ano escolhido explicitamente prevalece. A disponibilidade de uma opção de ano não comprova cobertura. O histórico de referência segue limitado a 2023–2026. Sem mudança de agenda, fontes ou cursores.
+
 ## Painel por competência em revisão
 
 O painel mantém a consulta anual e oferece um mês de competência mesmo após falha do ano. A escolha exige confirmação e preserva o período nos links para registros. Exemplo direto `#despesas?year=2026&month=1`. A falha anual 57014 continua em aberto. Validar em revisão a navegação, os avisos de cobertura e o custo do filtro mensal. Publicar API e interface juntas ou API primeiro se aprovado. Para reverter, restaurar a interface anterior antes da API. Sem mudança de esquema ou coleta.

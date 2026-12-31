@@ -175,3 +175,15 @@ test('painel separa cobertura do cache sem bloquear rotas independentes',async t
  assert.equal((await api.inject('/api/health')).statusCode,200)
  assert.equal((await api.inject('/api/records?kind=politician')).statusCode,200)
 })
+
+test('painel reavalia o ano UTC sem reiniciar o servidor',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-12-31T23:59:59Z')})
+ const api=await app({connect:async()=>({query:async()=>({rows:[{records:0}]}),release(){}})} as unknown as pg.Pool)
+ t.after(()=>api.close())
+ const status=async(year:number)=>(await api.inject('/api/expenses/dashboard?year='+year)).statusCode
+ assert.equal(await status(2027),400)
+ t.mock.timers.tick(1000)
+ assert.equal(await status(2027),200)
+ assert.equal(await status(2026),200)
+ assert.equal(await status(2028),400)
+})

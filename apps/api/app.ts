@@ -29,7 +29,7 @@ const sortFields={
   'amount-desc':'amount desc nulls last'
 } as const
 const sort=z.enum(['name-asc','name-desc','date-asc','date-desc','amount-asc','amount-desc'])
-const expenseYear=z.coerce.number().int().min(2008).max(new Date().getUTCFullYear())
+const expenseYear=z.coerce.number().int().min(2008).refine(year=>year<=new Date().getUTCFullYear())
 const expenseMonth=z.coerce.number().int().min(1).max(12)
 const expenseCategory=z.string().trim().min(1).max(250)
 const expenseCategorySql="coalesce(nullif(btrim(data->>'category'),''),'Sem categoria')"
@@ -206,7 +206,7 @@ export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetai
     }
   })
   api.get('/api/coverage',{config:{rateLimit:{max:12,timeWindow:'1 minute'}}},async (request,reply)=>{
-    const query=z.object({kind:kinds.default('expense'),year:z.coerce.number().int().min(2008).max(new Date().getUTCFullYear()).default(new Date().getUTCFullYear()),
+    const query=z.object({kind:kinds.default('expense'),year:expenseYear.default(new Date().getUTCFullYear()),
       by:z.enum(['representative','source','category','period']).default('representative'),owner:z.string().regex(/^[1-9]\d{0,13}$/).optional(),
       page:z.coerce.number().int().min(1).max(100).default(1)}).strict().parse(request.query)
     const batch=query.kind==='expense'?snapshot()??undefined:undefined

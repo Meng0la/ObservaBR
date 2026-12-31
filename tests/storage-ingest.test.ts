@@ -209,3 +209,14 @@ test('o filtro mensal é posterior à quarentena inclusive entre competências',
  }
  assert.deepEqual(dashboardArchive(batch,2026,12).args,[])
 })
+
+test('virada UTC aceita a competência nova sem perder histórico ou trocar a data documental',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-12-31T23:59:59Z')})
+ const base={batch:validateBatch(fixture()),offset:0,prefix:'',more:false}
+ t.mock.timers.tick(1000)
+ const next=applyUpdates(base,await round(0,50,25,2027))
+ assert.equal(next.batch.stats.candidates,739)
+ assert.equal(next.batch.pages[0].year,2026)
+ assert.equal(next.batch.pages.at(-1)?.year,2027)
+ assert.equal(next.batch.pages.at(-1)?.rows[0].date,'2026-09-01')
+})

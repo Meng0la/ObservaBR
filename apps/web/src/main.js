@@ -571,14 +571,14 @@ async function render(){
       if(!signal.aborted)renderEducation({main,segments:path.split('/').slice(1),params})
     }
     else if(page==='despesas'){
-      const year=params.get('year')||String(new Date().getFullYear())
+      const currentYear=new Date().getUTCFullYear()
+      const year=params.get('year')||String(currentYear)
       const category=params.get('category')||''
       const month=params.has('month')?String(Number(params.get('month'))):''
       const period=competence(year,month)
       const query=new URLSearchParams({year})
       if(month)query.set('month',month)
       if(category)query.set('category',category)
-      const currentYear=new Date().getFullYear()
       const yearInput=el('select',{id:'expense-year',name:'year'},...Array.from({length:currentYear-2008+1},(_,index)=>{
         const option=String(currentYear-index)
         return el('option',{value:option},option)
