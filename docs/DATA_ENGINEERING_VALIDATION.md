@@ -1,5 +1,9 @@
 # Engenharia de dados — validação em andamento
 
+## Virada de competência em UTC — revisão de 31/12/2026
+
+Com relógio simulado, o processo aberto em 2026 recusava 2027 após a virada e o navegador em Brasília ainda pedia 2026 às 00h01 UTC. Regressões em expense-dashboard, storage-ingest e Chromium verificam a troca sem reinício, rejeição de ano futuro, competência distinta da data do documento e acesso ao ano anterior. Em storage-r2-only, a lista de 2026 termina antes da primeira página de 2027 e conserva os contadores. O cursor institucional salvo mantém sua lista até o fim do ciclo. Uma lista nova em 2027 prioriza 2027, 2026, 2023 e 2024. Isso não garante revisita automática a 2025. Ensaio sintético sem validação remota.
+
 ## Painel por competência em revisão
 
 Ensaio apenas sintético em PostgreSQL descartável. Executar `node tests/dashboard-plan.mjs --local-test` e `node tests/dashboard-scale.mjs --local-test` contra a instância local prevista pelos scripts. Com 17.567 candidatos, janeiro enviou 1.581 ao SQL. Em uma medição local, ano e janeiro consumiram respectivamente 178 e 50 ms, com 553 e zero blocos temporários lidos e escritos. Os 12 meses foram comparados à série anual na fixture. A varredura da base pode continuar cara em produção. Não extrapolar tempos locais para o Supabase.

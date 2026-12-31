@@ -16,7 +16,7 @@ const row=z.object({
  monetaryVariantOf:hash.optional()
 }).strict()
 const page=z.object({
- version:z.literal(1),source:z.literal('camara'),kind:z.literal('expense'),year:z.number().int().min(2026).max(new Date().getUTCFullYear()),
+ version:z.literal(1),source:z.literal('camara'),kind:z.literal('expense'),year:z.number().int().min(2026).refine(year=>year<=new Date().getUTCFullYear()),
  owner:z.string().regex(/^[1-9]\d{0,12}$/),page:z.number().int().positive().max(100000),
  url:z.string(),next:z.boolean(),sourceSha256:hash,records:z.array(row).max(100)
 }).strict()

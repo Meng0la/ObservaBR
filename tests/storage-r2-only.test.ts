@@ -120,3 +120,16 @@ test('timeout de escrita não é tratado como falha temporária da fonte',async(
  await assert.rejects(runR2Only(ports,2026,now()),error=>error instanceof Error&&(error.cause as {code?:string})?.code==='ABORT_ERR')
  assert.deepEqual(calls,['123-2026-1','checkpoint'])
 })
+
+test('virada conclui a lista anterior antes de iniciar o novo ano e mantém os contadores',async()=>{
+ const {ports,calls}=fixture()
+ await runR2Only(ports,2026,now())
+ calls.length=0
+ await runR2Only(ports,2027,now())
+ assert.deepEqual(calls,['789-2026-1','789-2026-2','789-2026-3','789-2026-4','checkpoint'])
+ calls.length=0
+ const next=await runR2Only(ports,2027,now())
+ assert.equal(calls[0],'123-2027-1')
+ assert.ok('archivedPages' in next)
+ assert.equal(next.archivedPages,20)
+})
