@@ -1,5 +1,9 @@
 # Engenharia de dados — validação em andamento
 
+## Diagnóstico do painel em revisão — 01/01/2027
+
+Testes sintéticos em tests/expense-dashboard.test.ts verificam sucesso, cache, cancelamento compartilhado, falha de conexão, limite de duas consultas, respostas e campos permitidos. Chromium em tests/dashboard-month.mjs simula 57014 com acervo carregando. Os tempos monotônicos medem a operação compartilhada até a falha e sua etapa final. Falha no rollback identifica a própria limpeza. Estado do acervo e cache são da entrada da requisição. Respostas com cópia datada e recusa direta por concorrência continuam silenciosas. Sem amostra de produção ou estimativa de p95.
+
 ## Virada de competência em UTC — revisão de 31/12/2026
 
 Com relógio simulado, o processo aberto em 2026 recusava 2027 após a virada e o navegador em Brasília ainda pedia 2026 às 00h01 UTC. Regressões em expense-dashboard, storage-ingest e Chromium verificam a troca sem reinício, rejeição de ano futuro, competência distinta da data do documento e acesso ao ano anterior. Em storage-r2-only, a lista de 2026 termina antes da primeira página de 2027 e conserva os contadores. O cursor institucional salvo mantém sua lista até o fim do ciclo. Uma lista nova em 2027 prioriza 2027, 2026, 2023 e 2024. Isso não garante revisita automática a 2025. Ensaio sintético sem validação remota.

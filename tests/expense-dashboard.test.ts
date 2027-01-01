@@ -187,3 +187,56 @@ test('painel reavalia o ano UTC sem reiniciar o servidor',async t=>{
  assert.equal(await status(2026),200)
  assert.equal(await status(2028),400)
 })
+
+test('diagnóstico do painel restringe campos e mantém o número de avisos e consultas',async t=>{
+ const logs:Record<string,unknown>[]=[]
+ let mode='success',loads=0
+ let resume!:()=>void
+ const wait=new Promise<void>(resolve=>{resume=resolve})
+ const api=await app({connect:async()=>{
+   if(mode==='connect')throw Object.assign(Error('PRIVATE'),{code:'PRIVATE'})
+   return {release(){},async query(sql:string){
+     if(sql.includes('with expenses')){
+       loads++
+       if(mode==='cancel'){
+         await wait
+         throw Object.assign(Error('PRIVATE'),{code:'57014',detail:sql})
+       }
+     }
+     return {rows:[{records:1,total:'12345.67'}]}
+   }}
+ }} as unknown as pg.Pool)
+ t.after(()=>api.close())
+ api.addHook('onRequest',async req=>{
+   req.log.warn=((fields:Record<string,unknown>)=>{logs.push(fields)}) as typeof req.log.warn
+ })
+ const get=(suffix='')=>api.inject('/api/expenses/dashboard?year=2026&category=PRIVATE'+suffix).then(r=>r)
+ for(let i=0;i<2;i++)assert.deepEqual((await get('&month=1')).json(),{month:1,records:1,total:'12345.67'})
+ assert.equal(loads,1)
+ mode='cancel'
+ const requests=[get(),get(),get('&month=2')]
+ await new Promise(resolve=>setImmediate(resolve))
+ const busy=await get('&month=3')
+ assert.equal(busy.statusCode,503)
+ assert.equal(busy.headers['retry-after'],'1')
+ assert.equal(logs.length,0)
+ resume()
+ for(const r of await Promise.all(requests)){
+   assert.equal(r.statusCode,503)
+   assert.deepEqual(r.json(),{error:'Solicitação indisponível'})
+ }
+ assert.equal(loads,3)
+ assert.equal(logs.length,3)
+ assert.equal(logs.filter(l=>l.shared).length,1)
+ assert.equal(logs.filter(l=>l.period==='annual').length,2)
+ for(const l of logs){
+   assert.deepEqual(l,{operation:'expense_dashboard',period:l.period,archive:'ready',shared:l.shared,
+    cache:'miss',stage:'aggregate',stageMs:l.stageMs,elapsedMs:l.elapsedMs,code:'57014',status:503})
+   assert.ok(Number.isInteger(l.stageMs)&&Number(l.elapsedMs)>=Number(l.stageMs))
+ }
+ mode='connect'
+ assert.equal((await get()).statusCode,503)
+ assert.equal(logs[3].stage,'connect')
+ assert.equal(logs[3].code,'other')
+ assert.doesNotMatch(JSON.stringify(logs),/PRIVATE|12345|select/i)
+})
