@@ -90,12 +90,15 @@ export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetai
     connectSrc:["'self'","blob:"],upgradeInsecureRequests:null}}})
   await api.register(limiter,{max:180,timeWindow:'1 minute'})
   enrichmentRoutes(api,db)
+  const dashboardFailures=new WeakMap<object,Record<string,string|number|boolean>>()
   api.setErrorHandler((err,req,reply)=>{
     if(err instanceof ZodError) return reply.code(400).send({error:'Parâmetros inválidos'})
     const e=err as Error & {statusCode?:number,code?:string}
     if(e.code==='23505') return reply.code(409).send({error:'Consulta já enfileirada'})
     const status=e.statusCode??503
-    req.log.warn({code:e.code,status},'Falha na solicitação')
+    const diagnostic=dashboardFailures.get(req)
+    const code=diagnostic?(['57014','42501','53300','ECONNRESET','ETIMEDOUT'].includes(e.code??'')?e.code:'other'):e.code
+    req.log.warn({code,status,...diagnostic},'Falha na solicitação')
     reply.code(status).send({error:status===429?'Limite de consultas atingido':'Solicitação indisponível'})
   })
   api.get('/api/health',async(req,reply)=>{
@@ -115,17 +118,33 @@ export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetai
   const dashboardFreshMs=60_000
   const dashboardFallbackMs=15*60_000
   const dashboardCache=new Map<string,{at:number,data:Record<string,unknown>}>()
-  const dashboardPending=new Map<string,Promise<Record<string,unknown>>>()
-  async function readExpenseDashboard(ingest:ExpenseBatch|undefined,year:number,category?:string,month?:number){
+  function dashboardTiming(){
+    const start=performance.now()
+    let stage='connect',since=start,failedAt=0
+    return {
+      enter(next:string,at=performance.now()){stage=next;since=at},
+      stop(){failedAt=performance.now()},
+      failure(){
+        const end=failedAt||performance.now()
+        return {stage,stageMs:Math.round(end-since),elapsedMs:Math.round(end-start)}
+      }
+    }
+  }
+  type Timing=ReturnType<typeof dashboardTiming>
+  const dashboardPending=new Map<string,{result:Promise<Record<string,unknown>>,timing:Timing}>()
+  async function readExpenseDashboard(timing:Timing,ingest:ExpenseBatch|undefined,year:number,category?:string,month?:number){
     let client:pg.PoolClient|undefined
     try{
       client=await db.connect()
+      timing.enter('setup')
       await client.query('begin read only')
       await client.query("set local statement_timeout='12s'")
+      timing.enter('projection')
       const archive=dashboardArchive(ingest,year,month)
       const args:unknown[]=[String(year),category??null,...archive.args]
       if(month!==undefined)args.push(String(month))
       const period=month===undefined?'':" and data->>'month'=$"+args.length
+      timing.enter('aggregate')
       const {rows}=await client.query<Record<string,unknown>>(`
         with expenses as not materialized (
           select owner,data->>'month' as month,collected_at,verified_at,
@@ -164,9 +183,20 @@ export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetai
             order by r.total desc,r.owner),'[]') from ranking r left join records p on p.kind='politician' and p.id=r.owner) as ranking
         from totals where mask=7
       `,args)
+      timing.enter('commit')
       await client.query('commit')
       return month===undefined?rows[0]:{...rows[0],month}
-    }catch(error){if(client)await client.query('rollback');throw error}
+    }catch(error){
+      timing.stop()
+      if(client){
+        const cleanupStart=performance.now()
+        try{await client.query('rollback')}catch(cleanup){
+          timing.enter('rollback',cleanupStart)
+          timing.stop()
+          throw cleanup
+        }
+      }
+      throw error}
     finally{client?.release()}
   }
   api.get('/api/expenses/dashboard',{config:{rateLimit:{max:12,timeWindow:'1 minute'}}},async(request,reply)=>{
@@ -188,20 +218,27 @@ export async function app(db:pg.Pool,readHistory?:HistoryLookup,readExpenseDetai
       return present({...cached.data,dashboardSnapshotAt:new Date(cached.at).toISOString()})
     }
     let pending=dashboardPending.get(key)
+    const shared=!!pending
     if(!pending){
       if(dashboardPending.size>=2)return fallback()??reply.code(503).header('Retry-After','1').send({error:'Consulta temporariamente ocupada'})
-      pending=readExpenseDashboard(ingest??undefined,year,category,month).then(data=>{
+      const timing=dashboardTiming()
+      const result=readExpenseDashboard(timing,ingest??undefined,year,category,month).then(data=>{
         dashboardCache.delete(key)
         if(dashboardCache.size>=32)dashboardCache.delete(dashboardCache.keys().next().value!)
         dashboardCache.set(key,{data,at:Date.now()})
         return data
       }).finally(()=>dashboardPending.delete(key))
+      pending={result,timing}
       dashboardPending.set(key,pending)
     }
-    try{return present(await pending)}
+    try{return present(await pending.result)}
     catch(error){
       const previous=isDataUnavailable(error)?fallback():undefined
       if(previous)return previous
+      dashboardFailures.set(request,{
+        operation:'expense_dashboard',period:month===undefined?'annual':'monthly',
+        archive:status,cache:cached?'expired':'miss',shared,...pending.timing.failure()
+      })
       throw error
     }
   })

@@ -1,5 +1,9 @@
 # Continuidade — ObservaBR
 
+## Diagnóstico do painel em revisão — 01/01/2027
+
+Nas falhas do painel, procurar operation=expense_dashboard no aviso já existente. Conferir period, stage, stageMs, elapsedMs, archive, cache e shared. O código 57014 identifica cancelamento. A duração da chamada inclui transporte e pode incluir espera por bloqueios. Não atribuir a causa ao R2 ou ao plano SQL só com esse sinal. As 501 páginas acumuladas não informam quantos titulares ou páginas faltam. A troca de exercício ocorre na execução posterior ao fim da lista.
+
 ## Virada de competência em UTC — revisão de 31/12/2026
 
 A API e o acervo incremental passam a verificar o ano máximo em cada validação. O painel acompanha o calendário UTC dos coletores, inclusive entre 21h e meia-noite de Brasília em 31/12. O ano escolhido explicitamente prevalece. A disponibilidade de uma opção de ano não comprova cobertura. O histórico de referência segue limitado a 2023–2026. Sem mudança de agenda, fontes ou cursores.
